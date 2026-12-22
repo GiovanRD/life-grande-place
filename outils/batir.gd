@@ -1,0 +1,87 @@
+extends SceneTree
+## Atelier : construit tout le décor, calcule son éclairage et l'enregistre dans decor/.
+##   outils\tester.ps1 -Script res://outils/batir.gd [-Suite "palais fontaine sol …"]
+## À relancer après un changement dans plan.gd, fabrique.gd ou un des chantiers. Avec des noms de sections, seules
+## celles-ci sont recalculées (essais rapides) ; sans rien, tout est refait.
+
+const DOSSIER := "res://decor/"
+
+
+func _initialize() -> void:
+	_batir.call_deferred()
+
+
+func _batir() -> void:
+	var t := Time.get_ticks_msec()
+	var choix := OS.get_cmdline_user_args()
+	DirAccess.make_dir_recursive_absolute(DOSSIER)
+	for ancien in DirAccess.get_files_at(DOSSIER):
+		if ancien.ends_with(".res") and (choix.is_empty() or choix.has(ancien.get_slice("-", 0))):
+			DirAccess.remove_absolute(DOSSIER + ancien)
+	var f := Fabrique.new()
+	ChantierPalais.new().batir(f)
+	ChantierPlace.new().batir(f)
+	ChantierNature.new().batir(f)
+	print("construit en ", Time.get_ticks_msec() - t, " ms, ", f.lampes.size(), " lumieres, ", f.lueurs.size(), " ampoules")
+	t = Time.get_ticks_msec()
+	root.add_child(f.corps())
+	f.preparer_lampes()
+	for i in 3:
+		await physics_frame
+	var espace := root.world_3d.direct_space_state
+	var total := 0
+	var triangles := 0
+	for cle: String in f.surfaces:
+		if not choix.is_empty() and not choix.has(cle.get_slice("/", 0)):
+			continue
+		var m := f.maillage(cle, espace)
+		ResourceSaver.save(m, DOSSIER + cle.replace("/", "-") + ".res", ResourceSaver.FLAG_COMPRESS)
+		var s: Fabrique.Surface = f.surfaces[cle]
+		total += s.v.size()
+		triangles += s.idx.size() / 3
+		print("  %-24s %7d sommets %7d triangles" % [cle, s.v.size(), s.idx.size() / 3])
+	if choix.is_empty() or choix.has("sol"):
+		_sol(f, espace)
+	_lueurs(f)
+	print("eclaire en ", Time.get_ticks_msec() - t, " ms : ", total, " sommets, ", triangles, " triangles")
+	quit(0)
+
+
+## La lumière reçue par le sol, dans une petite image : 64 m x 64 m autour de la fontaine.
+func _sol(f: Fabrique, espace: PhysicsDirectSpaceState3D) -> void:
+	var n := 128
+	var im := Image.create(n, n, false, Image.FORMAT_RGB8)
+	for y in n:
+		for x in n:
+			var p := Vector3((x + 0.5) / n * 64.0 - 32.0, 0.02, (y + 0.5) / n * 64.0 - 28.0)
+			var c := f.lumiere(espace, p, Vector3.UP) if Plan.dans_la_place(Vector2(p.x, p.z), -1.5) else Color(0.4, 0.3, 0.5)
+			im.set_pixel(x, y, Color(sqrt(minf(c.r, 4.0) / 4.0), sqrt(minf(c.g, 4.0) / 4.0), sqrt(minf(c.b, 4.0) / 4.0)))
+	ResourceSaver.save(ImageTexture.create_from_image(im), DOSSIER + "lumiere_sol.res", ResourceSaver.FLAG_COMPRESS)
+
+
+## Toutes les ampoules dans un seul maillage : quatre sommets au même point, le shader les écarte face à la caméra.
+func _lueurs(f: Fabrique) -> void:
+	var v := PackedVector3Array()
+	var uv := PackedVector2Array()
+	var uv2 := PackedVector2Array()
+	var c := PackedColorArray()
+	var idx := PackedInt32Array()
+	for i in f.lueurs.size():
+		var l: Dictionary = f.lueurs[i]
+		var o := v.size()
+		for q: Vector2 in [Vector2(-1, -1), Vector2(1, -1), Vector2(1, 1), Vector2(-1, 1)]:
+			v.append(l["p"])
+			uv.append(q)
+			uv2.append(Vector2(l["t"], fmod(i * 0.618, 1.0)))
+			c.append(l["c"])
+		idx.append_array([o, o + 1, o + 2, o, o + 2, o + 3])
+	var t := []
+	t.resize(Mesh.ARRAY_MAX)
+	t[Mesh.ARRAY_VERTEX] = v
+	t[Mesh.ARRAY_TEX_UV] = uv
+	t[Mesh.ARRAY_TEX_UV2] = uv2
+	t[Mesh.ARRAY_COLOR] = c
+	t[Mesh.ARRAY_INDEX] = idx
+	var m := ArrayMesh.new()
+	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, t)
+	ResourceSaver.save(m, DOSSIER + "lueurs.res", ResourceSaver.FLAG_COMPRESS)

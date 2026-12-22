@@ -1,0 +1,10 @@
+# Textes : fins de ligne identiques sur Windows et Mac (sauf le lanceur Windows).
+* text=auto eol=lf
+*.bat text eol=crlf
+
+# Fichiers lourds ou binaires : stockés par Git LFS (Large File Storage).
+*.glb filter=lfs diff=lfs merge=lfs -text
+*.res filter=lfs diff=lfs merge=lfs -text
+*.png filter=lfs diff=lfs merge=lfs -text
+*.jpg filter=lfs diff=lfs merge=lfs -text
+*.webp filter=lfs diff=lfs merge=lfs -text

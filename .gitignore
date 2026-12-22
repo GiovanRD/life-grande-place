@@ -1,0 +1,22 @@
+# Cache de Godot : recréé automatiquement à l'ouverture du projet.
+.godot/
+
+# Secrets : clés, mots de passe. Ne JAMAIS les envoyer sur GitHub.
+.env
+*.env
+secrets/
+
+# Réglages personnels de Claude sur cette machine.
+.claude/settings.local.json
+
+# Exports : se regénèrent depuis Godot.
+export/
+*.pck
+
+# Fichiers temporaires de l'éditeur et du système.
+*.tmp
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
