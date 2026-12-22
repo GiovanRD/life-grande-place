@@ -1,30 +1,39 @@
 class_name Joueur
 extends Node3D
 ## Le joueur : déplacements, caméra par-dessus l'épaule (celle du visuel au départ), saut, gestes et promenades
-## automatiques. Pas de moteur physique : le bord de la place et des cercles suffisent.
+## automatiques. Pas de moteur physique : le lieu dit où est le sol et ce qui arrête les pas.
+##
+## Le personnage reste toujours de dos : il ne s'écarte jamais de plus de ECART_MAX de la direction de la caméra. Vers
+## l'arrière il recule, et quand il doit se tourner (saluer, promenade), c'est la caméra qui passe derrière lui.
 
 signal promenade_finie(nom: String)
+signal danse_quittee                # le joueur bouge pendant une danse à deux : il veut l'arrêter
 
 const MARCHE := 1.9
 const COURSE := 4.7
+const RECULONS := 1.15
 const ELAN_SAUT := 5.4
 const GRAVITE := 18.0
+const ECART_MAX := 1.05            # radians (60°)
 const EPAULE := 0.31               # décalage de la caméra vers la droite
 const HAUTEUR := 1.604             # point autour duquel tourne la caméra
 const RECUL := 2.083
-const TAILLE := 0.42
+const TAILLE := 0.34
 
 var perso: Personnage
 var camera: Camera3D
+var lieu: Lieu
 var manche := Vector2.ZERO         # donné par l'interface
 var libre := true                  # faux pendant le choix du personnage ou l'écriture d'un message
 var foule: Foule
-var lacet := deg_to_rad(Plan.CAMERA_LACET)
-var tangage := deg_to_rad(Plan.CAMERA_TANGAGE)
+var danse: Duo                     # une danse à deux mène le corps et la caméra
+var autres := {}                   # les autres joueurs du salon : numéro -> JoueurDistant
+var vitesse_vue := 0.0             # celle de ses pas (négative : il recule), pour ses amis
+var lacet := 0.0
+var tangage := 0.0
 var recul := RECUL
 var assis := false
 
-var _obstacles: Array[Vector3] = []        # x, z, rayon
 var _vitesse := Vector2.ZERO
 var _hauteur := 0.0
 var _chute := 0.0
@@ -32,19 +41,30 @@ var _route := PackedVector3Array()
 var _nom_route := ""
 var _bloque := 0.0
 var _recul_vu := RECUL
+var _pivot_y := 0.0
 var _glisse := false
 var _repos_souris := 9.0
+var _cap := 0.0                    # direction imposée au corps…
+var _cap_reste := 0.0              # … pendant encore ce temps
+var _pivote := 0.0
+var _lache := false                # les touches ont été relâchées depuis le début de la danse
+var _a_siege := false              # il va s'asseoir : une fois devant, il se tourne puis prend place
+var _siege := Vector3.ZERO
+var _siege_lacet := 0.0
+var _decalage := Vector3.ZERO      # en se levant, le corps rejoint sa place en douceur
+var _raccord := 1.0                # la caméra rejoint sa place derrière le joueur (1 : elle y est)
+var _raccord_de := Transform3D.IDENTITY
+var _raccord_duree := 1.0
+var _raccord_attente := 0.0
 
 
 func _ready() -> void:
 	camera = Camera3D.new()
 	camera.fov = Plan.CAMERA_CHAMP
 	camera.near = 0.08
-	camera.far = 400.0
+	camera.far = 420.0
 	camera.top_level = true
 	add_child(camera)
-	_relever_obstacles()
-	replacer()
 
 
 ## Change de membre de LIFE sans bouger de place.
@@ -58,37 +78,23 @@ func incarner(id: String) -> void:
 	perso.rotation.y = angle
 
 
-## Retour au point et à la vue du visuel.
+## Retour au point et à la vue d'arrivée du lieu.
 func replacer() -> void:
-	position = Plan.JOUEUR_DEPART
-	lacet = deg_to_rad(Plan.CAMERA_LACET)
-	tangage = deg_to_rad(Plan.CAMERA_TANGAGE)
+	position = lieu.depart
+	lacet = lieu.lacet
+	tangage = lieu.tangage
+	camera.fov = lieu.champ
 	recul = RECUL
 	_recul_vu = RECUL
 	_vitesse = Vector2.ZERO
+	_cap_reste = 0.0
+	_raccord = 1.0
+	_pivot_y = position.y
+	arreter_promenade()
 	if perso:
 		perso.rotation.y = PI + lacet
 		perso.replacer()
 	placer_camera()
-
-
-func _relever_obstacles() -> void:
-	_obstacles.append(Vector3(0, 0, Plan.FONTAINE_MARCHE + 0.55))
-	for l in Plan.LAMPES:
-		_obstacles.append(Vector3(l.x, l.y, 0.42))
-	for b in Plan.BANCS:
-		var le_long := Vector2(cos(deg_to_rad(b.z)), -sin(deg_to_rad(b.z)))
-		for k: float in [-0.75, 0.0, 0.75]:
-			_obstacles.append(Vector3(b.x + le_long.x * k, b.y + le_long.y * k, 0.45))
-	for m: Array in Plan.MASSIFS:
-		var a := deg_to_rad(m[4])
-		var le_long := Vector2(cos(a), -sin(a))
-		var n := maxi(1, int(ceil(m[2] / m[3])))
-		for k in n * 2 + 1:
-			var d: float = lerpf(-1.0, 1.0, k / (n * 2.0)) * maxf(m[2] - m[3] * 0.8, 0.0)
-			_obstacles.append(Vector3(m[0] + le_long.x * d, m[1] + le_long.y * d, m[3] + 0.1))
-	for a in Plan.ARBRES:
-		_obstacles.append(Vector3(a.x, a.y, 0.6 * a.z))
 
 
 # --- Commandes ----------------------------------------------------------------------------------------------------------------
@@ -102,6 +108,8 @@ func _unhandled_input(e: InputEvent) -> void:
 		var m := e as InputEventMouseButton
 		if m.button_index in [MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT]:
 			_glisse = m.pressed
+		elif danse and m.pressed and m.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
+			danse.recule = clampf(danse.recule + (0.08 if m.button_index == MOUSE_BUTTON_WHEEL_DOWN else -0.08), 0.75, 1.7)
 		elif m.pressed and m.button_index == MOUSE_BUTTON_WHEEL_UP:
 			recul = maxf(recul - 0.25, 1.5)
 		elif m.pressed and m.button_index == MOUSE_BUTTON_WHEEL_DOWN:
@@ -115,9 +123,13 @@ func _unhandled_input(e: InputEvent) -> void:
 
 
 func _tourner_vue(d: Vector2) -> void:
+	if danse:
+		danse.tourner_vue(d)
+		return
 	lacet = wrapf(lacet - d.x, -PI, PI)
 	tangage = clampf(tangage - d.y, deg_to_rad(-50), deg_to_rad(38))
 	_repos_souris = 0.0
+	_cap_reste = 0.0
 
 
 func _touches() -> Vector2:
@@ -128,7 +140,19 @@ func _touches() -> Vector2:
 	return v.limit_length(1.0)      # y positif : vers l'avant
 
 
+## Ce que demande le joueur, au clavier ou au manche.
+func commande() -> Vector2:
+	if not libre:
+		return Vector2.ZERO
+	var touches := _touches()
+	return touches if touches != Vector2.ZERO else manche
+
+
 func sauter() -> void:
+	if danse:
+		if libre:
+			danse_quittee.emit()
+		return
 	if _hauteur <= 0.0 and libre:
 		se_lever()
 		_chute = ELAN_SAUT
@@ -138,59 +162,129 @@ func sauter() -> void:
 
 ## Joue une émotion ou une danse.
 func faire(geste: String, duree := 0.0) -> void:
+	if danse:
+		return
 	arreter_promenade()
 	se_lever()
-	perso.geste.jouer(geste, duree)
+	if geste == "":
+		perso.geste.arreter()
+	else:
+		perso.geste.jouer(geste, duree)
+
+
+## Se tourner vers un point : la caméra passe derrière.
+func regarder(p: Vector3, duree := 1.6) -> void:
+	var d := p - position
+	if Vector2(d.x, d.z).length_squared() > 0.0001:
+		_cap = atan2(d.x, d.z)
+		_cap_reste = duree
 
 
 func se_lever() -> void:
+	_a_siege = false
 	if assis:
 		assis = false
-		var devant := Vector3(sin(perso.rotation.y), 0, cos(perso.rotation.y))
-		position += devant * 0.75
+		var devant := Vector3(sin(_siege_lacet), 0, cos(_siege_lacet))
+		var q := lieu.pousser(Vector2(position.x, position.z) + Vector2(devant.x, devant.z) * 0.75, TAILLE)
+		var avant := position
+		position = Vector3(q.x, lieu.sol(q), q.y)
+		_decalage = avant - position
 		perso.geste.arreter()
 
 
-## S'asseoir sur le banc le plus proche ; renvoie faux s'il n'y a pas de place à portée.
-func s_asseoir(portee := 2.4) -> bool:
+## S'asseoir sur le siège libre le plus proche : il s'en approche, se tourne et prend place. Faux s'il n'y en a pas.
+func s_asseoir(portee := 6.0) -> bool:
+	var trouve := false
 	var choix := Vector3.ZERO
 	var angle := 0.0
-	for b in Plan.BANCS:
+	for b in lieu.bancs:
 		var base := Basis(Vector3.UP, deg_to_rad(b.z))
 		for x: float in [-0.5, 0.0, 0.5]:
-			var p := Vector3(b.x, 0, b.y) + base * Vector3(x, 0, 0.10)
+			var p := Vector3(b.x, b.w, b.y) + base * Vector3(x, 0, 0.10)
 			var d := Vector2(p.x - position.x, p.z - position.z).length()
-			if d < portee and (foule == null or foule.proche(p, 0.5) == null):
+			if d < portee and (foule == null or foule.proche(p, 0.5) == null) and not autres.values().any(func(a: JoueurDistant) -> bool: return a.visible and a.position.distance_to(p) < 0.5):
 				portee = d
 				choix = p
 				angle = deg_to_rad(b.z)
-	if choix == Vector3.ZERO:
+				trouve = true
+	if not trouve:
 		return false
-	arreter_promenade()
-	position = choix
-	perso.rotation.y = angle
-	perso.replacer()
-	perso.geste.jouer("assis")
-	assis = true
+	se_lever()
+	promener(PackedVector3Array([choix + Vector3(sin(angle), 0, cos(angle)) * 0.7]), "")
+	_siege = choix
+	_siege_lacet = angle
+	_a_siege = true
 	return true
+
+
+func _prendre_place() -> void:
+	arreter_promenade()
+	_a_siege = false
+	assis = true
+	_vitesse = Vector2.ZERO
+	_repos_souris = 9.0
+	perso.geste.jouer("assis")
+
+
+# --- Danse à deux (voir Duo) --------------------------------------------------------------------------------------------------------
+
+func commencer_danse(d: Duo) -> void:
+	arreter_promenade()
+	se_lever()
+	danse = d
+	_lache = false
+	_vitesse = Vector2.ZERO
+	_hauteur = 0.0
+	_chute = 0.0
+	_decalage = Vector3.ZERO
+	perso.position = Vector3.ZERO
+	perso.ombre_au_sol(0.0)
+	d.finie.connect(_fin_de_danse)
+
+
+## La danse est finie : on se retrouve derrière lui, face à sa partenaire.
+func _fin_de_danse() -> void:
+	danse = null
+	lacet = wrapf(perso.rotation.y - PI, -PI, PI)
+	tangage = -0.06
+	recul = RECUL
+	_recul_vu = RECUL
+	_pivot_y = position.y
+	_repos_souris = 9.0
+	raccorder(camera.global_transform, 1.1)
+
+
+func corps_danse() -> Node3D:
+	return perso
+
+
+func geste_danse() -> Geste:
+	return perso.geste
+
+
+func marcher_danse(vitesse: float) -> void:
+	perso.avancer_a(vitesse)
 
 
 # --- Promenades ------------------------------------------------------------------------------------------------------------------
 
 ## Marche tout seul le long de ces points ; un geste du manche l'arrête.
 func promener(points: PackedVector3Array, nom: String) -> void:
+	if danse:
+		return
 	se_lever()
 	perso.geste.arreter()
 	_route = PackedVector3Array()
 	var de := position
 	for p in points:
-		_route.append_array(contourner(de, p))
+		_route.append_array(lieu.itineraire(de, p))
 		de = p
 	_nom_route = nom
 	_bloque = 0.0
 
 
 func arreter_promenade() -> void:
+	_a_siege = false
 	_route = PackedVector3Array()
 	_nom_route = ""
 
@@ -199,77 +293,113 @@ func en_promenade() -> bool:
 	return not _route.is_empty()
 
 
-## Chemin de `a` à `b` qui fait le tour de la fontaine si elle est sur la route.
-static func contourner(a: Vector3, b: Vector3) -> PackedVector3Array:
-	var r := PackedVector3Array()
-	var p := Vector2(a.x, a.z)
-	var q := Vector2(b.x, b.z)
-	if Geometry2D.get_closest_point_to_segment(Vector2.ZERO, p, q).length() < 7.4:
-		var a0 := p.angle()
-		var ecart := wrapf(q.angle() - a0, -PI, PI)
-		var n := int(absf(ecart) / 0.3)
-		for k in range(1, n):
-			var d := Vector2.from_angle(a0 + ecart * k / n) * 8.4
-			r.append(Vector3(d.x, 0, d.y))
-	r.append(b)
-	return r
-
-
 # --- Marche -----------------------------------------------------------------------------------------------------------------------
 
 func _process(delta: float) -> void:
-	if perso == null:
+	if perso == null or lieu == null:
 		return
 	delta = minf(delta, 0.05)
 	_repos_souris += delta
-	var v := Vector2.ZERO
-	var courir := false
-	if libre:
-		var touches := _touches()
-		v = touches if touches != Vector2.ZERO else manche
-		courir = Input.is_physical_key_pressed(KEY_SHIFT) or (touches == Vector2.ZERO and manche.length() > 0.92)
+	if danse:
+		if commande() == Vector2.ZERO:
+			_lache = true
+		elif _lache and danse.etape != Duo.Etape.FIN:
+			_lache = false
+			danse_quittee.emit()
+		if danse:
+			danse.cadrer(camera, delta, self)
+			_degager_la_vue()
+		return
+	var v := commande()
+	var courir := Input.is_physical_key_pressed(KEY_SHIFT) or (manche.length() > 0.92 and v == manche)
+	var devant := PI + lacet
+	var corps := perso.rotation.y
 	var but := Vector2.ZERO
+	var sens := 1.0
+	var tenu := false                       # une direction est imposée : la caméra doit suivre
 	if v != Vector2.ZERO:
 		arreter_promenade()
 		se_lever()
 		perso.geste.arreter()
+		_cap_reste = 0.0
+		var a := atan2(v.x, v.y)            # 0 : tout droit ; positif : à droite
+		var arriere := absf(a) > 1.92
+		var allure := RECULONS if arriere else (COURSE if courir else MARCHE)
 		var avant := Vector2(-sin(lacet), -cos(lacet))
 		var droite := Vector2(cos(lacet), -sin(lacet))
-		but = (avant * v.y + droite * v.x) * (COURSE if courir else MARCHE)
+		but = (avant * v.y + droite * v.x) * allure
+		if arriere:
+			sens = -1.0
+			a = wrapf(a + PI, -PI, PI)
+		corps = devant - clampf(a, -ECART_MAX, ECART_MAX)
+		if not arriere and _repos_souris > 0.25:       # la caméra accompagne le virage
+			lacet = wrapf(lacet - sin(a) * v.length() * (1.9 if courir else 1.35) * delta, -PI, PI)
 	elif not _route.is_empty():
 		but = _suivre_route(delta)
+		if but != Vector2.ZERO:
+			corps = atan2(but.x, but.y)
+			tenu = true
+			if absf(wrapf(corps - perso.rotation.y, -PI, PI)) > 1.2:     # on se tourne avant de partir
+				but *= 0.15
+	elif _a_siege:                             # devant le siège : on se tourne, puis on s'assoit
+		corps = _siege_lacet
+		tenu = true
+		if absf(wrapf(perso.rotation.y - corps, -PI, PI)) < 0.35:
+			_prendre_place()
+	elif _cap_reste > 0.0:
+		_cap_reste -= delta
+		corps = _cap
+		tenu = true
+	elif assis:
+		tenu = true
+	if tenu:
+		var retard := wrapf(corps - devant, -PI, PI)
+		var pas := retard * (1.0 - exp(-delta * (3.0 if not _route.is_empty() else 2.0)))
+		if absf(retard) > ECART_MAX:
+			pas = signf(retard) * maxf(absf(pas), minf(4.2 * delta, absf(retard) - ECART_MAX))
+		elif assis or (_route.is_empty() and absf(retard) < ECART_MAX * 0.72) or _repos_souris < 1.0:
+			pas = 0.0
+		lacet = wrapf(lacet + pas, -PI, PI)
+		devant = PI + lacet
+	_decalage *= exp(-delta * 6.0)
+	if assis:
+		position = position.lerp(_siege, 1.0 - exp(-delta * 5.0))
+		perso.rotation.y = lerp_angle(perso.rotation.y, _siege_lacet, 1.0 - exp(-delta * 5.0))
+	else:
+		var avant_ := perso.rotation.y
+		var voulu := lerp_angle(avant_, corps, 1.0 - exp(-delta * 10.0))
+		var ecart := clampf(wrapf(voulu - devant, -PI, PI), -ECART_MAX, ECART_MAX)
+		perso.rotation.y = devant + ecart
+		_pivote = lerpf(_pivote, absf(wrapf(perso.rotation.y - avant_, -PI, PI)) / maxf(delta, 0.001), 1.0 - exp(-delta * 8.0))
 	_vitesse = _vitesse.lerp(but, 1.0 - exp(-delta * (11.0 if but != Vector2.ZERO else 14.0)))
 	if not assis:
-		position = _pousser(position + Vector3(_vitesse.x, 0, _vitesse.y) * delta)
-	if _vitesse.length() > 0.2:
-		perso.rotation.y = lerp_angle(perso.rotation.y, atan2(_vitesse.x, _vitesse.y), 1.0 - exp(-delta * 10.0))
-		if _repos_souris > 1.2:
-			# La caméra se replace doucement derrière le marcheur.
-			var derriere := atan2(-_vitesse.x, -_vitesse.y)
-			var ecart := wrapf(derriere - lacet, -PI, PI)
-			if absf(ecart) < 2.4:
-				lacet = wrapf(lacet + ecart * (1.0 - exp(-delta * (1.6 if en_promenade() else 0.7))), -PI, PI)
-	elif perso.geste.geste == "toupie":
-		perso.rotation.y += delta * 6.5
-	elif perso.geste.geste == "valse":
-		perso.rotation.y += delta * 1.3
-	perso.avancer_a(_vitesse.length())
+		var q := _pousser(Vector2(position.x, position.z) + _vitesse * delta)
+		position = Vector3(q.x, lieu.sol(q), q.y)
+	var allure_vue := _vitesse.length()
+	if allure_vue < 0.15 and _pivote > 1.1 and perso.geste.geste == "":
+		allure_vue = 0.75                       # il piétine pour se tourner, au lieu de glisser
+	vitesse_vue = allure_vue * sens
+	perso.avancer_a(vitesse_vue)
 	if _hauteur > 0.0 or _chute > 0.0:
 		_hauteur += _chute * delta
 		_chute -= GRAVITE * delta
 		if _hauteur <= 0.0:
 			_hauteur = 0.0
 			_chute = 0.0
-	perso.position.y = _hauteur
+	perso.position = Vector3(0, _hauteur, 0) + _decalage
 	perso.ombre_au_sol(_hauteur)
 	if libre:
 		placer_camera(delta)
+		_degager_la_vue()
 
 
 func _suivre_route(delta: float) -> Vector2:
 	var d := Vector2(_route[0].x - position.x, _route[0].z - position.z)
-	_bloque = _bloque + delta if _vitesse.length() < 0.35 else 0.0
-	if d.length() < 0.55 or _bloque > 1.6:
+	_bloque = _bloque + delta if _vitesse.length() < 0.12 else 0.0
+	if _a_siege and _route.size() <= 2 and Vector2(_siege.x - position.x, _siege.z - position.z).length() < 1.15:
+		_route = PackedVector3Array()
+		return Vector2.ZERO
+	if d.length() < 0.55 or _bloque > 2.2:
 		_bloque = 0.0
 		_route.remove_at(0)
 		if _route.is_empty():
@@ -281,47 +411,79 @@ func _suivre_route(delta: float) -> Vector2:
 	return d.normalized() * MARCHE
 
 
-## Repousse le joueur hors des obstacles et des habitants, et le garde sur la place.
-func _pousser(p: Vector3) -> Vector3:
-	var q := Vector2(p.x, p.z)
-	for tour in 2:
-		for o in _obstacles:
-			var d := q - Vector2(o.x, o.y)
-			var r := o.z + TAILLE * 0.8
-			if d.length_squared() < r * r:
-				q = Vector2(o.x, o.y) + (d.normalized() if d.length_squared() > 0.0001 else Vector2.DOWN) * r
-		if foule:
-			for h in foule.habitants:
-				var d := q - Vector2(h.position.x, h.position.z)
-				var r := h.rayon + 0.25
-				if d.length_squared() < r * r and d.length_squared() > 0.0001:
-					q = Vector2(h.position.x, h.position.z) + d.normalized() * r
-	var rz := (Plan.BORD_Z_PALAIS if q.y < 0.0 else Plan.BORD_Z_JARDIN) - 1.0
-	var n := Vector2(q.x / (Plan.BORD_X - 1.0), q.y / rz)
-	if n.length() > 1.0:
-		n = n.normalized()
-		q = Vector2(n.x * (Plan.BORD_X - 1.0), n.y * rz)
-	return Vector3(q.x, 0, q.y)
+## Repousse le joueur hors des obstacles et des habitants, et le garde dans le lieu.
+func _pousser(q: Vector2) -> Vector2:
+	if foule:
+		for h in foule.habitants:
+			var d := q - Vector2(h.position.x, h.position.z)
+			var r := h.rayon + 0.25
+			if d.length_squared() < r * r and d.length_squared() > 0.0001:
+				q = Vector2(h.position.x, h.position.z) + d.normalized() * r
+	for a: JoueurDistant in autres.values():
+		var d := q - Vector2(a.position.x, a.position.z)
+		if a.visible and d.length_squared() < 0.36 and d.length_squared() > 0.0001:
+			q = Vector2(a.position.x, a.position.z) + d.normalized() * 0.6
+	return lieu.pousser(q, TAILLE)
 
 
 # --- Caméra ----------------------------------------------------------------------------------------------------------------------
 
 func placer_camera(delta := 1.0) -> void:
 	var b := Basis.from_euler(Vector3(tangage, lacet, 0))
-	var pivot := position + Vector3(0, HAUTEUR + _hauteur * 0.6 - (0.35 if assis else 0.0), 0)
+	_pivot_y = lerpf(_pivot_y, position.y, 1.0 - exp(-delta * 12.0))
+	var pivot := Vector3(position.x + _decalage.x, _pivot_y + HAUTEUR + _hauteur * 0.6 - (0.35 if assis else 0.0), position.z + _decalage.z)
 	var voulu := recul
-	for k in range(4, 13):      # on s'arrête avant d'entrer dans la fontaine, dans le sol ou hors de la place
+	for k in range(4, 13):      # on s'arrête avant d'entrer dans un mur, dans le sol ou hors du lieu
 		var d := recul * k / 12.0
-		if _gene(pivot + b * Vector3(EPAULE, 0, d)):
+		if lieu.gene(pivot + b * Vector3(EPAULE, 0, d)):
 			voulu = maxf(recul * (k - 1) / 12.0, 0.7)
 			break
 	_recul_vu = lerpf(_recul_vu, voulu, 1.0 - exp(-delta * (18.0 if voulu < _recul_vu else 5.0)))
-	camera.global_transform = Transform3D(b, pivot + b * Vector3(EPAULE, 0, _recul_vu))
+	var t := Transform3D(b, pivot + b * Vector3(EPAULE, 0, _recul_vu))
+	if _raccord < 1.0:
+		_raccord_attente = 0.0 if commande() != Vector2.ZERO else _raccord_attente - delta
+		if _raccord_attente <= 0.0:
+			_raccord = minf(_raccord + delta / _raccord_duree, 1.0)
+		t = _raccord_de.interpolate_with(t, smoothstep(0.0, 1.0, _raccord))
+	camera.global_transform = t
 
 
-func _gene(p: Vector3) -> bool:
-	if p.y < 0.28:
-		return true
-	if p.y < 1.9 and Vector2(p.x, p.z).length() < Plan.FONTAINE_BASSIN + 0.5:
-		return true
-	return not Plan.dans_la_place(Vector2(p.x, p.z), -0.4)
+## La caméra part de `de`, y reste `attente` secondes, puis vient se placer derrière le joueur.
+func raccorder(de: Transform3D, duree: float, attente := 0.0) -> void:
+	_raccord = 0.0
+	_raccord_de = de
+	_raccord_duree = duree
+	_raccord_attente = attente
+	camera.global_transform = de
+
+
+## Hauteur du saut en cours.
+func hauteur() -> float:
+	return _hauteur
+
+
+## Les gens trop près de la caméra, ou entre elle et les danseurs, s'effacent un instant.
+func _degager_la_vue() -> void:
+	var c := camera.global_position
+	var oeil := Vector2(c.x, c.z)
+	var vers := Vector2.ZERO
+	if danse:
+		vers = Vector2(danse.global_position.x, danse.global_position.z) - oeil
+	var tous: Array[Node3D] = []
+	tous.assign(foule.habitants if foule else [])
+	tous.append_array(autres.values())
+	for h in tous:
+		if absf(h.global_position.y + 1.0 - c.y) > 2.0:
+			continue
+		var d := Vector2(h.global_position.x, h.global_position.z) - oeil
+		var bouche := d.length_squared() < 0.6
+		if danse and not bouche and h not in danse.danseurs():
+			var t := d.dot(vers) / maxf(vers.length_squared(), 0.01)
+			bouche = t > 0.0 and t < 0.86 and (d - vers * t).length() < 0.35 + 0.45 * t
+		if bouche:
+			h.call("cacher")
+
+
+## À quel point le personnage montre son dos : 0 juste derrière lui, PI s'il fait face à la caméra.
+func ecart_de_dos() -> float:
+	return absf(wrapf(perso.rotation.y - PI - lacet, -PI, PI))

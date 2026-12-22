@@ -1,10 +1,11 @@
 extends SceneTree
-## Atelier : construit tout le décor, calcule son éclairage et l'enregistre dans decor/.
-##   outils\tester.ps1 -Script res://outils/batir.gd [-Suite "palais fontaine sol …"]
-## À relancer après un changement dans plan.gd, fabrique.gd ou un des chantiers. Avec des noms de sections, seules
+## Atelier : construit tout le décor, calcule son éclairage et l'enregistre dans decor/ (ou decor_lac/).
+##   outils\tester.ps1 -Script res://outils/batir.gd [-Suite "palais fontaine sol …"]       # la Grande Place
+##   outils\tester.ps1 -Script res://outils/batir.gd -Suite "lac [statue barque0 …]"        # le Lac au papillon
+## À relancer après un changement dans un plan, fabrique.gd ou un des chantiers. Avec des noms de sections, seules
 ## celles-ci sont recalculées (essais rapides) ; sans rien, tout est refait.
 
-const DOSSIER := "res://decor/"
+var dossier := "res://decor/"
 
 
 func _initialize() -> void:
@@ -13,15 +14,22 @@ func _initialize() -> void:
 
 func _batir() -> void:
 	var t := Time.get_ticks_msec()
-	var choix := OS.get_cmdline_user_args()
-	DirAccess.make_dir_recursive_absolute(DOSSIER)
-	for ancien in DirAccess.get_files_at(DOSSIER):
+	var choix := Array(OS.get_cmdline_user_args())
+	var lac := choix.has("lac")
+	if lac:
+		choix.erase("lac")
+		dossier = "res://decor_lac/"
+	DirAccess.make_dir_recursive_absolute(dossier)
+	for ancien in DirAccess.get_files_at(dossier):
 		if ancien.ends_with(".res") and (choix.is_empty() or choix.has(ancien.get_slice("-", 0))):
-			DirAccess.remove_absolute(DOSSIER + ancien)
+			DirAccess.remove_absolute(dossier + ancien)
 	var f := Fabrique.new()
-	ChantierPalais.new().batir(f)
-	ChantierPlace.new().batir(f)
-	ChantierNature.new().batir(f)
+	if lac:
+		ChantierLac.new().batir(f)
+	else:
+		ChantierPalais.new().batir(f)
+		ChantierPlace.new().batir(f)
+		ChantierNature.new().batir(f)
 	print("construit en ", Time.get_ticks_msec() - t, " ms, ", f.lampes.size(), " lumieres, ", f.lueurs.size(), " ampoules")
 	t = Time.get_ticks_msec()
 	root.add_child(f.corps())
@@ -34,13 +42,14 @@ func _batir() -> void:
 	for cle: String in f.surfaces:
 		if not choix.is_empty() and not choix.has(cle.get_slice("/", 0)):
 			continue
+		var debut := Time.get_ticks_msec()
 		var m := f.maillage(cle, espace)
-		ResourceSaver.save(m, DOSSIER + cle.replace("/", "-") + ".res", ResourceSaver.FLAG_COMPRESS)
+		ResourceSaver.save(m, dossier + cle.replace("/", "-") + ".res", ResourceSaver.FLAG_COMPRESS)
 		var s: Fabrique.Surface = f.surfaces[cle]
 		total += s.v.size()
 		triangles += s.idx.size() / 3
-		print("  %-24s %7d sommets %7d triangles" % [cle, s.v.size(), s.idx.size() / 3])
-	if choix.is_empty() or choix.has("sol"):
+		print("  %-24s %7d sommets %7d triangles %6d ms" % [cle, s.v.size(), s.idx.size() / 3, Time.get_ticks_msec() - debut])
+	if not lac and (choix.is_empty() or choix.has("sol")):
 		_sol(f, espace)
 	_lueurs(f)
 	print("eclaire en ", Time.get_ticks_msec() - t, " ms : ", total, " sommets, ", triangles, " triangles")
@@ -56,7 +65,7 @@ func _sol(f: Fabrique, espace: PhysicsDirectSpaceState3D) -> void:
 			var p := Vector3((x + 0.5) / n * 64.0 - 32.0, 0.02, (y + 0.5) / n * 64.0 - 28.0)
 			var c := f.lumiere(espace, p, Vector3.UP) if Plan.dans_la_place(Vector2(p.x, p.z), -1.5) else Color(0.4, 0.3, 0.5)
 			im.set_pixel(x, y, Color(sqrt(minf(c.r, 4.0) / 4.0), sqrt(minf(c.g, 4.0) / 4.0), sqrt(minf(c.b, 4.0) / 4.0)))
-	ResourceSaver.save(ImageTexture.create_from_image(im), DOSSIER + "lumiere_sol.res", ResourceSaver.FLAG_COMPRESS)
+	ResourceSaver.save(ImageTexture.create_from_image(im), dossier + "lumiere_sol.res", ResourceSaver.FLAG_COMPRESS)
 
 
 ## Toutes les ampoules dans un seul maillage : quatre sommets au même point, le shader les écarte face à la caméra.
@@ -84,4 +93,4 @@ func _lueurs(f: Fabrique) -> void:
 	t[Mesh.ARRAY_INDEX] = idx
 	var m := ArrayMesh.new()
 	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, t)
-	ResourceSaver.save(m, DOSSIER + "lueurs.res", ResourceSaver.FLAG_COMPRESS)
+	ResourceSaver.save(m, dossier + "lueurs.res", ResourceSaver.FLAG_COMPRESS)

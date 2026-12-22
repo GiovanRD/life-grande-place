@@ -53,8 +53,11 @@ const ARBRES: Array[Vector3] = [
 const MASSIFS: Array[Array] = [
 	[-14.4, 3.6, 2.6, 0.8, 84.0, 0.75], [-14.6, -2.6, 2.4, 0.8, 96.0, 0.7], [-12.4, -9.8, 2.2, 0.8, 126.0, 0.7], [-10.4, 12.7, 0.9, 0.7, 70.0, 0.8],
 	[14.4, 1.8, 2.6, 0.8, 96.0, 0.75], [12.8, -9.8, 2.2, 0.8, 54.0, 0.7], [11.4, 9.4, 1.4, 0.9, 110.0, 0.95], [-7.2, 18.6, 1.0, 0.75, 30.0, 0.6],
-	[-10.6, 25.0, 1.8, 0.8, 60.0, 0.9], [11.6, 15.2, 1.8, 0.8, 120.0, 0.9], [0.0, 29.0, 3.4, 0.9, 0.0, 0.9],
+	[-10.6, 25.0, 1.8, 0.8, 60.0, 0.9], [11.6, 15.2, 1.8, 0.8, 120.0, 0.9], [-3.3, 28.6, 1.0, 0.7, 20.0, 0.9], [3.3, 28.6, 1.0, 0.7, -20.0, 0.9],
 ]
+
+## L'arche fleurie qui mène au Lac au papillon, au bout du jardin (derrière l'arrivée : elle n'est pas sur le visuel).
+const PORTAIL := Vector2(0.0, 28.3)
 
 ## Motif d'or dans le sol, face au joueur : centre et demi-tailles.
 const ROSACE := Vector2(-2.05, 12.7)
@@ -66,7 +69,15 @@ const PAPILLONS: Array[Array] = [
 	[Vector3(-4.95, 2.35, 2.2), 1.75, -30.0, -10.0], [Vector3(4.6, 2.35, 2.7), 1.75, 26.0, -10.0],
 	[Vector3(-3.2, 0.82, 4.75), 1.2, -34.0, 0.0], [Vector3(2.35, 0.82, 5.1), 1.2, 22.0, 0.0],
 	[Vector3(-3.9, 6.4, -20.6), 1.8, 0.0, 0.0], [Vector3(9.4, 6.4, -20.6), 1.8, 0.0, 0.0],
+	[Vector3(0, 3.75, 28.25), 1.5, 180.0, 0.0],
 ]
+
+const PROMENADES := {
+	"Tour de la fontaine": [Vector3(-8.6, 0, 3.0), Vector3(-6.4, 0, -6.4), Vector3(3.2, 0, -8.6), Vector3(8.8, 0, -2.0), Vector3(6.6, 0, 6.6), Vector3(-1.2, 0, 10.6)],
+	"Devant le palais": [Vector3(9.8, 0, 3.0), Vector3(8.6, 0, -9.0), Vector3(3.3, 0, -14.6), Vector3(-5.0, 0, -13.2)],
+	"Les bancs fleuris": [Vector3(-11.6, 0, 9.0), Vector3(-12.2, 0, 0.8), Vector3(-10.6, 0, -6.0)],
+	"L'allée du jardin": [Vector3(3.6, 0, 16.0), Vector3(8.4, 0, 19.6), Vector3(3.0, 0, 25.0), Vector3(-4.4, 0, 24.6), Vector3(-4.29, 0, 19.66)],
+}
 
 
 ## Le point du monde vu au pixel (px, py) du visuel, sur le plan vertical z = `z`.

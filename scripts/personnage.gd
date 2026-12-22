@@ -4,9 +4,9 @@ extends Node3D
 
 const FICHES := {
 	"yuston": {"nom": "Yuston", "titre": "L'Officier", "couleur": Color("5f9c7c"), "ecusson": [1.12, 0.40]},
-	"niham": {"nom": "Niham", "titre": "La Souveraine d'émeraude", "couleur": Color("4fb38c")},
+	"niham": {"nom": "Niham", "titre": "La Souveraine d'émeraude", "couleur": Color("4fb38c"), "dame": true},
 	"seigneur": {"nom": "Snaky", "titre": "Le Souverain doré", "couleur": Color("e0a83c"), "ecusson": [1.18, 0.36]},
-	"miss_tea": {"nom": "Miss Tea", "titre": "La Dame aux chandelles", "couleur": Color("d9822e")},
+	"miss_tea": {"nom": "Miss Tea", "titre": "La Dame aux chandelles", "couleur": Color("d9822e"), "dame": true},
 }
 const REPOS := "Short_Breathe_and_Look_Around"
 const MARCHE := "Walking"
@@ -37,7 +37,8 @@ func _ready() -> void:
 	anime.playback_default_blend_time = 0.25
 	for a: String in [REPOS, MARCHE, COURSE]:
 		anime.get_animation(a).loop_mode = Animation.LOOP_LINEAR
-	geste = Geste.installer(squelette)
+	anime.add_animation_library(Geste.BIBLIOTHEQUE, load("res://habitants/mouvements_%s.res" % id))
+	geste = Geste.installer(squelette, anime, FICHES[id].has("dame"))
 	Tissu.habiller(squelette)
 	for m: MeshInstance3D in modele.find_children("*", "MeshInstance3D", true, false):
 		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -71,7 +72,7 @@ static func ombre(rayon: float) -> MeshInstance3D:
 	q.size = Vector2.ONE * rayon * 2.0
 	o.mesh = q
 	o.position.y = 0.012
-	o.layers = Place.COUCHE_SANS_REFLET
+	o.layers = Lieu.COUCHE_SANS_REFLET
 	o.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	if _matiere_ombre == null:
 		_matiere_ombre = ShaderMaterial.new()
@@ -82,22 +83,23 @@ static func ombre(rayon: float) -> MeshInstance3D:
 static var _matiere_ombre: ShaderMaterial
 
 
-## Choisit l'animation selon la vitesse (m/s).
+## Choisit l'animation selon la vitesse (m/s) ; négative : il recule.
 func avancer_a(vitesse: float) -> void:
-	if anime.current_animation == SAUT and anime.is_playing():
+	if (anime.current_animation == SAUT and anime.is_playing()) or geste.enregistre():
 		return
-	if vitesse < 0.15:
+	var v := absf(vitesse)
+	if v < 0.15:
 		if anime.current_animation != REPOS:
 			anime.play(REPOS, 0.3)
-			anime.speed_scale = 1.0
-	elif vitesse < 3.0:
+		anime.speed_scale = 1.0
+	elif v < 3.0:
 		if anime.current_animation != MARCHE:
 			anime.play(MARCHE, 0.2)
-		anime.speed_scale = clampf(vitesse / VITESSE_MARCHE, 0.6, 1.7)
+		anime.speed_scale = clampf(v / VITESSE_MARCHE, 0.6, 1.7) * signf(vitesse)
 	else:
 		if anime.current_animation != COURSE:
 			anime.play(COURSE, 0.2)
-		anime.speed_scale = clampf(vitesse / VITESSE_COURSE, 0.7, 1.5)
+		anime.speed_scale = clampf(v / VITESSE_COURSE, 0.7, 1.5)
 
 
 func sauter() -> void:
@@ -105,11 +107,12 @@ func sauter() -> void:
 	anime.play(SAUT, 0.1)
 
 
-## Hauteur de l'ombre : elle reste au sol quand le personnage saute.
+## Garde l'ombre au sol quand le personnage est `y` mètres plus haut.
 func ombre_au_sol(y: float) -> void:
 	_ombre.position.y = 0.012 - y
 
 
+## À appeler quand le personnage est déplacé d'un coup : les tissus se remettent en place.
 func replacer() -> void:
 	for t in squelette.get_children():
 		if t is Tissu:

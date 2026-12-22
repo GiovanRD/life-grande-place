@@ -8,11 +8,14 @@ const DESSINS := {
 	"aile": [2048, 1024, 2, false], "vitrail": [512, 1024, 2, false], "papillon": [512, 512, 4, true],
 	"banniere": [256, 1024, 2, true], "rosace": [1024, 512, 2, true], "feuillage": [1024, 1024, 2, true],
 	"fleche": [256, 1024, 2, false], "icones": [512, 512, 2, true], "piece": [128, 128, 8, true],
+	"statue_haute": [1024, 768, 2, false], "statue_basse": [768, 768, 2, false], "lanterne": [256, 256, 2, false], "feuillage_lac": [1024, 1024, 2, true],
 }
 const PORTRAITS: Array[String] = ["yuston", "niham", "seigneur", "miss_tea"]
 const CALCULS := {
 	"dalles": [2048, 2048], "marbre": [1024, 1024], "roche": [512, 512], "ciel": [4096, 1024],
+	"ciel_lac": [4096, 1024], "planches": [1024, 1024], "verrieres": [1024, 512],
 }
+const SANS_RELIEF: Array[String] = ["ciel", "ciel_lac", "verrieres"]
 
 
 func _initialize() -> void:
@@ -27,7 +30,7 @@ func _peindre() -> void:
 	for nom: String in DESSINS:
 		if voulues.is_empty() or nom in voulues:
 			var d: Array = DESSINS[nom]
-			var p := Peintre.new()
+			var p: Peintre = PeintreLac.new() if nom in PeintreLac.SUJETS else Peintre.new()
 			p.sujet = nom
 			var im := await _photo(p, Vector2i(d[0], d[1]) * d[2], d[3])
 			im.resize(d[0], d[1], Image.INTERPOLATE_LANCZOS)
@@ -38,7 +41,7 @@ func _peindre() -> void:
 		if voulues.is_empty() or nom in voulues:
 			var taille := Vector2i(CALCULS[nom][0], CALCULS[nom][1])
 			_garder(await _calcul(nom, taille, null), nom)
-			if nom != "ciel":
+			if nom not in SANS_RELIEF:
 				_garder(await _calcul("relief", taille, ImageTexture.create_from_image(Image.load_from_file(DOSSIER + nom + ".png"))), nom + "_relief")
 	for nom in PORTRAITS:
 		if voulues.is_empty() or "portraits" in voulues:

@@ -11,16 +11,23 @@ signal photo
 signal menu(quoi: String)
 signal rejoindre(h: Habitant)
 signal ecriture(en_cours: bool)
+signal decision(oui: bool)                    # réponse à une invitation
+signal danse_arretee                          # bouton « Arrêter de danser », ou invitation retirée
+signal salon(quoi: String, valeur: String)    # ouvrir, wifi, rejoindre, quitter
+signal vers_joueur(quoi: String, id: int)     # aller, danser
 
 const LARGE := 1536.0
 const HAUT := 768.0
 
 var manche: Manche
 var carte: Carte
+var reseau: Reseau
+var lieu: Lieu
 
 var _zone: Control                     # tout, à l'intérieur de la zone sûre de l'écran
 var _nom: Label
 var _titre: Label
+var _nom_lieu: Label
 var _niveau: Label
 var _visage: TextureRect
 var _pieces: Label
@@ -33,6 +40,9 @@ var _annonce: Cadre
 var _eclair: ColorRect
 var _nouvelles: Array[String] = []
 var _bulles: Array[Dictionary] = []
+var _question: Cadre                         # invitation reçue
+var _bouton_danse: Button
+var _coins: Array[Control] = []
 
 
 func _ready() -> void:
@@ -80,6 +90,7 @@ func _coin(ancre: Vector2) -> Control:
 	c.offset_bottom = -HAUT * ancre.y
 	c.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_zone.add_child(c)
+	_coins.append(c)
 	return c
 
 
@@ -140,7 +151,7 @@ func _faire_profil() -> void:
 func _faire_lieu() -> void:
 	var c := _coin(Vector2(0.5, 0))
 	c.add_child(Cadre.creer(Rect2(593, 18, 350, 49)))
-	_ecrire(c, Rect2(660, 18, 216, 47), "Grande Place", 24, true)
+	_nom_lieu = _ecrire(c, Rect2(652, 18, 232, 47), "Grande Place", 24, true)
 	for x: float in [632.0, 904.0]:
 		c.add_child(Icone.creer("papillon", Vector2(x, 43), 36, Color("ffd9f4"), Color("ea8ad6")))
 	for y: float in [18.0, 66.0]:
@@ -158,7 +169,7 @@ func _faire_pieces() -> void:
 	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	c.add_child(p)
 	_pieces = _ecrire(c, Rect2(1194, 25, 112, 48), "2 500", 26, true)
-	_rond(c, Vector2(1321, 49), 20.0, "plus", func() -> void: annoncer("Attrapez les papillons d'or de la place : 50 pièces chacun."))
+	_rond(c, Vector2(1321, 49), 20.0, "plus", func() -> void: annoncer("Attrapez les papillons d'or : 50 pièces chacun."))
 	_rond(c, Vector2(1394, 49), 31.0, "cloche", _ouvrir_nouvelles)
 	_pastille = Control.new()
 	_pastille.position = Vector2(1417, 27)
@@ -180,8 +191,8 @@ func _faire_colonne() -> void:
 	_rond(d, Vector2(1466, 611), 36.0, "photo", func() -> void: photo.emit())
 	_rond(d, Vector2(1466, 703), 36.0, "plein", func() -> void: menu.emit("plein_ecran"))
 	_rond(d, Vector2(1358, 685), 52.0, "carte", _ouvrir_carte, "Carte", true)
-	_rond(d, Vector2(1238, 693), 45.0, "micro", func() -> void: annoncer("La voix arrivera avec le jeu à plusieurs. Pour l'instant, écrivez !"))
-	_rond(d, Vector2(1136, 713), 32.0, "groupe", _ouvrir_groupe)
+	_rond(d, Vector2(1238, 693), 45.0, "micro", func() -> void: annoncer("On ne se parle pas encore à voix haute : écrivez, vos amis vous lisent !"))
+	_rond(d, Vector2(1136, 713), 32.0, "groupe", _ouvrir_salon)
 
 
 func _faire_bas() -> void:
@@ -243,6 +254,12 @@ func _faire_bas() -> void:
 
 
 # --- Ce que Jeu met à jour --------------------------------------------------------------------------------------------------------
+
+func nommer(l: Lieu) -> void:
+	lieu = l
+	_nom_lieu.text = l.titre
+	_nom_lieu.add_theme_font_size_override("font_size", 24 if l.titre.length() < 14 else 22)
+
 
 func presenter(id: String, pseudo: String, titre: String, niveau: int) -> void:
 	_nom.text = pseudo
@@ -488,15 +505,20 @@ func _ouvrir_liste(titre: String, y: float, choix: Array, action: Callable) -> v
 
 
 func _ouvrir_interactions() -> void:
-	_ouvrir_liste("Interactions", 270, [["saluer", "Saluer quelqu'un"], ["discuter", "Faire la conversation"], ["danser", "Inviter à danser"], ["asseoir", "S'asseoir sur un banc"]],
-		func(q: String) -> void: interaction.emit(q))
+	_ouvrir_liste("Interactions", 212, [["danser", "Inviter à danser"], ["saluer", "Saluer quelqu'un"], ["discuter", "Faire la conversation"], ["asseoir", "S'asseoir"], ["retrouver", "Retrouver un habitant…"]],
+		func(q: String) -> void:
+			if q == "retrouver":
+				_ouvrir_habitants()
+			else:
+				interaction.emit(q))
 
 
 func _ouvrir_promenades() -> void:
 	var choix := []
-	for nom: String in Jeu.PROMENADES:
+	for nom: String in lieu.promenades:
 		choix.append([nom, nom])
-	_ouvrir_liste("Promenades", 330, choix, func(q: String) -> void: promenade.emit(q))
+	choix.append(["> " + lieu.destination, "Aller " + ("au Lac au papillon" if lieu.destination == "lac" else "à la Grande Place")])
+	_ouvrir_liste("Promenades", 330 - 29 * (choix.size() - 4), choix, func(q: String) -> void: promenade.emit(q))
 
 
 func _ouvrir_menu() -> void:
@@ -551,14 +573,14 @@ func _ouvrir_journal() -> void:
 	c.add_child(l)
 
 
-func _ouvrir_groupe() -> void:
+func _ouvrir_habitants() -> void:
 	var gens := carte.foule.habitants if carte and carte.foule else ([] as Array[Habitant])
-	var c := _ouvrir("Sur la place : %d habitants" % gens.size(), Rect2(900, 330, 470, 300), Vector2(1, 1))
+	var c := _ouvrir("%d habitants ici" % gens.size(), Rect2(926, 200, 470, 380), Vector2(1, 0.5))
 	if c == null:
 		return
 	var d := ScrollContainer.new()
 	d.position = Vector2(16, 56)
-	d.size = Vector2(438, 230)
+	d.size = Vector2(438, 310)
 	d.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	c.add_child(d)
 	var g := GridContainer.new()
@@ -573,14 +595,168 @@ func _ouvrir_groupe() -> void:
 		b.custom_minimum_size = Vector2(134, 44)
 
 
-func _ouvrir_carte() -> void:
-	var c := _ouvrir("La Grande Place", Rect2(478, 84, 580, 596), Vector2(0.5, 0.5))
+# --- Jouer ensemble ------------------------------------------------------------------------------------------------------------------
+
+const SALON := "Jouer ensemble"
+
+func _ouvrir_salon() -> void:
+	if reseau.en_salon():
+		_salon_ouvert()
+	elif reseau.en_connexion():
+		var c := _ouvrir(SALON, Rect2(896, 420, 480, 180), Vector2(1, 1))
+		if c:
+			_ecrire(c, Rect2(24, 62, 432, 34), "Connexion en cours…", 20, true)
+			bouton(c, Rect2(140, 112, 200, 48), "Annuler", func() -> void: salon.emit("quitter", ""))
+	else:
+		_salon_ferme()
+
+
+func _salon_ferme() -> void:
+	var c := _ouvrir(SALON, Rect2(896, 250, 480, 372), Vector2(1, 1))
 	if c == null:
 		return
-	var m := Carte.new()
-	m.joueur = carte.joueur
-	m.foule = carte.foule
-	m.envol = carte.envol
+	bouton(c, Rect2(24, 62, 432, 58), "Ouvrir un salon et inviter mes amis", func() -> void: salon.emit("ouvrir", ""), 21)
+	_ecrire(c, Rect2(24, 132, 432, 28), "ou rejoindre un ami avec son code", 18, true)
+	var fond := Cadre.creer(Rect2(24, 166, 280, 54), 27.0)
+	fond.mouse_filter = Control.MOUSE_FILTER_PASS
+	c.add_child(fond)
+	var code := LineEdit.new()
+	code.position = Vector2(16, 2)
+	code.size = Vector2(248, 50)
+	code.max_length = 15
+	code.alignment = HORIZONTAL_ALIGNMENT_CENTER
+	code.placeholder_text = "CODE"
+	for s: String in ["normal", "focus"]:
+		code.add_theme_stylebox_override(s, StyleBoxEmpty.new())
+	code.add_theme_font_override("font", Cadre.police())
+	code.add_theme_font_size_override("font_size", 25)
+	code.add_theme_color_override("font_color", Cadre.CREME)
+	code.add_theme_color_override("font_placeholder_color", Color(1, 0.94, 0.9, 0.5))
+	code.focus_entered.connect(func() -> void: ecriture.emit(true))
+	code.focus_exited.connect(func() -> void: ecriture.emit(false))
+	code.tree_exiting.connect(func() -> void: ecriture.emit(false))
+	code.text_changed.connect(func(t: String) -> void:
+		var k := code.caret_column
+		code.text = t.to_upper()
+		code.caret_column = k)
+	code.text_submitted.connect(func(t: String) -> void: salon.emit("rejoindre", t))
+	fond.add_child(code)
+	bouton(c, Rect2(316, 168, 140, 50), "Rejoindre", func() -> void: salon.emit("rejoindre", code.text))
+	_ecrire(c, Rect2(24, 236, 432, 26), "Sur le même Wi-Fi, sans Internet :", 17, true)
+	bouton(c, Rect2(24, 268, 432, 44), "Ouvrir un salon sur mon Wi-Fi", func() -> void: salon.emit("wifi", ""), 18)
+	_ecrire(c, Rect2(24, 322, 432, 26), "Vos amis entrent alors votre adresse à la place du code.", 15, true)
+
+
+func _salon_ouvert() -> void:
+	var autres := reseau.joueurs.keys().filter(func(id: int) -> bool: return id != reseau.moi())
+	var h := 238 + maxi(autres.size(), 1) * 56
+	var c := _ouvrir(SALON, Rect2(856, 622 - h, 520, h), Vector2(1, 1))
+	if c == null:
+		return
+	var code := reseau.acces()
+	if code != "":
+		_ecrire(c, Rect2(24, 54, 472, 26), "Donnez ce code à vos amis :" if code.length() < 9 else "Donnez votre adresse à vos amis :", 17, true)
+		_ecrire(c, Rect2(24, 80, 350, 52), code, 40 if code.length() < 9 else 21, true, Cadre.DORE)
+		bouton(c, Rect2(384, 84, 112, 44), "Copier", func() -> void:
+			DisplayServer.clipboard_set(code)
+			annoncer("Copié : collez-le dans votre message."), 18)
+	if autres.is_empty():
+		_ecrire(c, Rect2(24, 146, 472, 40), "Personne d'autre pour l'instant…", 18, true)
+	var y := 146.0
+	for id: int in autres:
+		var f: Dictionary = reseau.joueurs[id]
+		var meme: bool = f["lieu"] == lieu.id
+		_ecrire(c, Rect2(28, y, 216, 46), "%s%s" % [f["pseudo"], "" if meme else ("  (au lac)" if f["lieu"] == "lac" else "  (sur la place)")], 18)
+		bouton(c, Rect2(250, y, 118, 46), "Rejoindre", func() -> void:
+			fermer()
+			vers_joueur.emit("aller", id), 17)
+		var b := bouton(c, Rect2(376, y, 120, 46), "Danser", func() -> void:
+			fermer()
+			vers_joueur.emit("danser", id), 17)
+		b.disabled = not meme
+		b.modulate.a = 1.0 if meme else 0.45
+		y += 56.0
+	bouton(c, Rect2(140, h - 66, 240, 48), "Fermer le salon" if reseau.est_hote() else "Quitter le salon", func() -> void: salon.emit("quitter", ""), 18)
+
+
+## La liste des joueurs a changé pendant que le panneau est ouvert.
+func rafraichir_salon() -> void:
+	if _panneau_nom == SALON and is_instance_valid(_panneau):
+		fermer()
+		_ouvrir_salon()
+
+
+# --- Invitation et danse ---------------------------------------------------------------------------------------------------------------
+
+## « … vous invite à danser » : la réponse part par le signal decision.
+func demander(texte: String) -> void:
+	ne_plus_demander()
+	_question = Cadre.creer(Rect2(0, 0, 460, 132), 28.0)
+	_question.anchor_left = 0.5
+	_question.anchor_right = 0.5
+	_question.anchor_top = 1.0
+	_question.anchor_bottom = 1.0
+	_question.offset_left = -230
+	_question.offset_right = 230
+	_question.offset_top = -HAUT + 470
+	_question.offset_bottom = -HAUT + 602
+	_question.mouse_filter = Control.MOUSE_FILTER_STOP
+	_question.teinter(Color(0.32, 0.14, 0.38, 0.95), Color(0.14, 0.06, 0.20, 0.97))
+	_zone.add_child(_question)
+	_ecrire(_question, Rect2(16, 12, 428, 40), texte, 22, true, Cadre.DORE)
+	bouton(_question, Rect2(30, 64, 220, 50), "Accepter  (O)", func() -> void: decision.emit(true), 21)
+	bouton(_question, Rect2(262, 64, 168, 50), "Refuser  (N)", func() -> void: decision.emit(false), 19)
+	_question.scale = Vector2.ONE * 0.9
+	_question.pivot_offset = Vector2(230, 66)
+	_question.create_tween().set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT).tween_property(_question, "scale", Vector2.ONE, 0.25)
+
+
+func ne_plus_demander() -> void:
+	if is_instance_valid(_question):
+		_question.queue_free()
+	_question = null
+
+
+func demande_en_cours() -> bool:
+	return is_instance_valid(_question)
+
+
+## Le bouton qui arrête la danse (ou retire l'invitation) ; un texte vide l'enlève.
+## Pendant une danse, l'écran se dégage : il ne reste que les messages et le bouton pour arrêter.
+func discret(oui: bool) -> void:
+	if oui:
+		manche.lacher()
+	for c in _coins:
+		c.visible = true
+		var t := c.create_tween()
+		t.tween_property(c, "modulate:a", 0.0 if oui else 1.0, 0.5)
+		t.tween_callback(func() -> void: c.visible = c.modulate.a > 0.5)
+
+
+func montrer_arret(texte: String) -> void:
+	if is_instance_valid(_bouton_danse):
+		_bouton_danse.queue_free()
+	_bouton_danse = null
+	if texte == "":
+		return
+	_bouton_danse = bouton(_zone, Rect2(), texte, func() -> void: danse_arretee.emit(), 21)
+	for s: String in ["normal", "hover", "pressed"]:
+		(_bouton_danse.get_theme_stylebox(s) as StyleBoxFlat).bg_color = {"normal": Color(0.22, 0.09, 0.28, 0.92), "hover": Color(0.36, 0.16, 0.42, 0.95), "pressed": Color(0.52, 0.26, 0.40, 0.95)}[s]
+	_bouton_danse.anchor_left = 0.5
+	_bouton_danse.anchor_right = 0.5
+	_bouton_danse.anchor_top = 1.0
+	_bouton_danse.anchor_bottom = 1.0
+	_bouton_danse.offset_left = -150
+	_bouton_danse.offset_right = 150
+	_bouton_danse.offset_top = -HAUT + 622
+	_bouton_danse.offset_bottom = -HAUT + 674
+
+
+func _ouvrir_carte() -> void:
+	var c := _ouvrir("Carte : " + lieu.titre, Rect2(478, 84, 580, 596), Vector2(0.5, 0.5))
+	if c == null:
+		return
+	var m := carte.copie()
 	m.position = Vector2(20, 54)
 	m.size = Vector2(540, 496)
 	m.destination.connect(func(p: Vector3) -> void:

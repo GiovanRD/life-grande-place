@@ -1,128 +1,271 @@
 class_name Foule
 extends Node3D
-## Tous les habitants de la place. Les premiers sont placés exactement comme sur le visuel : le couple à gauche, les
-## quatre amis du banc, l'homme en costume et la dame en robe violette à droite.
+## Tous les habitants d'un lieu : ceux qui bavardent en cercle, ceux qui se reposent sur les bancs, les promeneurs et les
+## couples qui valsent. Sur la place, les premiers sont placés exactement comme sur le visuel.
+##
+## La foule est la même chez tous les joueurs d'une partie (mêmes gens, mêmes numéros) : on peut dire « il danse avec le
+## numéro 12 » sans rien envoyer d'autre.
 
 const PRENOMS_F: Array[String] = ["Alba", "Céleste", "Inès", "Ludivine", "Maëlle", "Noémie", "Opaline", "Rosalie", "Selma", "Violette", "Ysée"]
 const PRENOMS_H: Array[String] = ["Aymeric", "Basile", "Corentin", "Edgar", "Florian", "Gaspard", "Léandre", "Marius", "Octave", "Sacha", "Tristan"]
-const PHRASES: Array[String] = [
-	"Bonsoir ! La fontaine est superbe ce soir.",
-	"Les papillons d'or portent chance, dit-on.",
-	"Vous dansez ? La place est faite pour ça.",
-	"D'ici, on voit le grand cristal s'allumer.",
-	"Bienvenue chez les LIFE !",
-	"J'attends mes amis près du banc.",
-	"Le coucher de soleil ne finit jamais, ici.",
-	"Avez-vous vu les cascades derrière les arches ?",
-	"Quelle élégance !",
-	"Suivez les filets d'or, ils mènent à la fontaine.",
-]
+const PHRASES := {
+	"place": [
+		"Bonsoir ! La fontaine est superbe ce soir.",
+		"Les papillons d'or portent chance, dit-on.",
+		"Vous dansez ? La place est faite pour ça.",
+		"D'ici, on voit le grand cristal s'allumer.",
+		"Bienvenue chez les LIFE !",
+		"J'attends mes amis près du banc.",
+		"Avez-vous vu le lac, derrière l'arche fleurie ?",
+		"Quelle élégance !",
+		"Suivez les filets d'or, ils mènent à la fontaine.",
+	],
+	"lac": [
+		"Le papillon géant s'illumine comme un vitrail, n'est-ce pas ?",
+		"Le pont mène jusqu'au pied de la statue.",
+		"On entend les jets d'eau jusqu'ici.",
+		"J'aimerais bien monter dans l'une de ces barques.",
+		"Le pavillon fleuri est l'endroit le plus doux du lac.",
+		"Vous dansez ? Le rond de marbre est au bord de l'eau.",
+		"Bienvenue au Lac au papillon !",
+		"Le coucher de soleil ne finit jamais, ici.",
+	],
+}
 const REPLIQUES := {
 	"bonjour": ["Bonsoir à vous !", "Bonjour ! Belle soirée, n'est-ce pas ?"],
 	"salut": ["Salut !", "Oh, salut !"],
 	"coucou": ["Coucou !"],
 	"merci": ["Avec plaisir.", "Je vous en prie."],
-	"danse": ["Volontiers !", "Une valse ? J'adore."],
+	"danse": ["Invitez-moi donc !", "Une valse ? J'adore."],
 	"life": ["LIFE un jour, LIFE toujours !"],
-	"?": ["Bonne question… demandez à la fontaine.", "Je me le demande aussi."],
+	"?": ["Bonne question… demandez à l'eau.", "Je me le demande aussi."],
 }
+const ROBES_VISUEL: Array[Color] = [Color("5e2490"), Color("3c2a78")]
+const DUREE_BAL := 110.0                   # secondes de danse avant une révérence et une pause
 
+var lieu: Lieu
+var joueur: Node3D                         # celui que les habitants suivent des yeux
 var habitants: Array[Habitant] = []
+
+var _bals: Array[Dictionary] = []          # couples d'habitants : a, b, piste, danse, temps, graine
 
 
 func _ready() -> void:
+	if lieu.id == "lac":
+		_peupler_lac()
+	else:
+		_peupler_place()
+	for h in habitants:
+		h.attention = joueur
+
+
+# --- La Grande Place ------------------------------------------------------------------------------------------------------------
+
+func _peupler_place() -> void:
 	# Comme sur le visuel.
-	_couple(Vector3(-13.35, 0, 6.8), Vector3(-12.75, 0, 6.7), 20.0, 0, 0, ROBES_VISUEL[0])
-	_debout(Vector3(-9.6, 0, -4.6), false, 1, 120.0)
-	_debout(Vector3(-9.0, 0, -4.9), true, 2, -60.0, Color("ecdcea"))
+	_debout(Vector3(-13.35, 0, 6.8), false, 0, 48.0)
+	_debout(Vector3(-12.70, 0, 6.95), true, 0, -58.0, ROBES_VISUEL[0])
+	_en_groupe(2)
+	_debout(Vector3(-9.75, 0, -4.5), false, 1, 118.0)
+	_debout(Vector3(-8.85, 0, -4.95), true, 2, -62.0, Color("ecdcea"))
+	_en_groupe(2)
 	_debout(Vector3(-6.9, 0, -8.6), true, 3, 60.0, ROBES_VISUEL[1])
-	_debout(Vector3(4.55, 0, 6.5), false, 3, 15.0)
-	_debout(Vector3(5.35, 0, 7.5), true, 0, -100.0, ROBES_VISUEL[0])
-	habitants[habitants.size() - 1].partenaire = habitants[habitants.size() - 2]
-	habitants[habitants.size() - 2].partenaire = habitants[habitants.size() - 1]
-	var banc := Plan.BANCS[0]
+	_debout(Vector3(4.55, 0, 6.5), false, 3, 40.0)
+	_debout(Vector3(5.35, 0, 7.35), true, 0, -142.0, ROBES_VISUEL[0])
+	_en_groupe(2)
 	for k in 4:
-		_assis(banc, lerpf(-0.78, 0.78, k / 3.0), k % 2 == 1, 10 + k)
-	_assis(Plan.BANCS[4], -0.4, true, 21)
-	_assis(Plan.BANCS[4], 0.4, false, 22)
-	_assis(Plan.BANCS[7], 0.0, false, 24)
-	# Un couple qui valse, deux qui se promènent, et des flâneurs.
-	_valse(Vector3(9.2, 0, -1.2), 5)
-	_promenade(_anneau(11.2, 0.0), true, 6, 0.75)
-	_promenade(_anneau(14.6, 2.2), true, 8, 0.8)
-	_promenade(_anneau(9.6, 4.0, -1.0), false, 11, 0.95)
-	_promenade(_anneau(13.2, 5.0, -1.0), false, 14, 1.0)
+		_assis(0, lerpf(-0.78, 0.78, k / 3.0), k % 2 == 1, 10 + k)
+	_en_groupe(4)
+	_assis(4, -0.42, true, 21)
+	_assis(4, 0.42, false, 22)
+	_en_groupe(2)
+	_assis(7, 0.0, false, 24)
+	_cercle(Vector3(9.6, 0, 9.9), 0.72, 30.0, [true, false, true], 31)
+	_bal(Vector4(9.75, 0, -1.4, 1.75), 5)
+	_promenade(_anneau(7.75, 7.9, 0.4), true, 6, 0.75)
+	_promenade(_anneau(12.5, 12.6, 2.2), true, 8, 0.8)
+	_promenade(_anneau(7.6, 7.8, 4.0, -1.0), false, 11, 0.98)
+	_promenade(_anneau(11.9, 14.6, 5.0, -1.0), false, 14, 1.25)
 
 
-const ROBES_VISUEL: Array[Color] = [Color("5e2490"), Color("3c2a78")]
+## Une boucle ovale autour de la fontaine.
+func _anneau(rx: float, rz: float, depart: float, sens := 1.0) -> PackedVector3Array:
+	var c := PackedVector3Array()
+	for i in 40:
+		var a := depart + sens * TAU * i / 40.0
+		c.append(Vector3(sin(a) * rx, 0, cos(a) * rz * (0.94 if cos(a) < 0.0 else 1.0)))
+	return c
 
+
+# --- Le Lac au papillon -----------------------------------------------------------------------------------------------------------
+
+func _peupler_lac() -> void:
+	var p := PlanLac.PISTE
+	_bal(lieu.pistes[1], 5)
+	_bal(Vector4(0, PlanLac.ILE_H, PlanLac.ILE_ALLEE, 1.3), 9)
+	# Ceux qui regardent danser.
+	_debout(_ici(p + Vector2(2.6, 3.1)), true, 2, -140.0, ROBES_VISUEL[0])
+	_debout(_ici(p + Vector2(3.35, 2.5)), false, 3, -122.0)
+	_en_groupe(2)
+	_cercle(_ici(PlanLac.sur_la_rive(deg_to_rad(-15.5), PlanLac.ALLEE_RECUL + 0.35)), 0.70, 80.0, [true, false, true], 17)
+	# Sur les banquettes des deux autres pavillons (celui du visuel reste libre).
+	for k: Array in [[6, false, 12], [7, true, 13], [8, true, 14], [11, true, 21], [12, false, 22]]:
+		_assis(k[0], 0.0, k[1], k[2])
+		if k[0] in [8, 12]:
+			_en_groupe(3 if k[0] == 8 else 2)
+	# Devant la statue, au bord du pont.
+	_debout(Vector3(5.6, PlanLac.ILE_H, 4.0), false, 1, -122.0)
+	_debout(Vector3(5.0, PlanLac.ILE_H, 4.75), true, 5, -138.0)
+	_en_groupe(2)
+	var allee := _allee()
+	_promenade(allee, true, 6, 0.75, 0.965)
+	_promenade(allee, false, 11, 0.95, 0.10)
+	_promenade(allee, true, 8, 0.8, 0.80)
+	allee.reverse()
+	_promenade(allee, false, 14, 1.2, 0.90)
+	_promenade(allee, true, 26, 0.8, 0.30)
+	_promenade(_aller_retour(), true, 28, 0.78, 0.35)
+
+
+func _ici(p: Vector2) -> Vector3:
+	return Vector3(p.x, lieu.sol(p), p.y)
+
+
+## Le tour du lac, sur l'allée.
+func _allee() -> PackedVector3Array:
+	var c := PackedVector3Array()
+	for i in 96:
+		var p := PlanLac.sur_la_rive(TAU * i / 96.0, PlanLac.ALLEE_RECUL - 0.35)
+		c.append(Vector3(p.x, PlanLac.ALLEE_H, p.y))
+	return c
+
+
+## Le pont, un tour de l'île, et retour.
+func _aller_retour() -> PackedVector3Array:
+	var c := PackedVector3Array()
+	for i in 17:
+		var t := 1.0 - i / 16.0
+		var p := PlanLac.PONT_A.lerp(PlanLac.PONT_B, t)
+		c.append(Vector3(p.x, PlanLac.pont(t), p.y + 0.35))
+	c.append(Vector3(10.2, PlanLac.ILE_H, -5.6))
+	for i in 31:
+		var a := deg_to_rad(114.0 + 330.0 * i / 30.0)
+		c.append(Vector3(sin(a) * 6.75, PlanLac.ILE_H, cos(a) * 6.75))
+	c.append(Vector3(10.2, PlanLac.ILE_H, -6.4))
+	for i in 17:
+		var t := i / 16.0
+		var p := PlanLac.PONT_A.lerp(PlanLac.PONT_B, t)
+		c.append(Vector3(p.x, PlanLac.pont(t), p.y - 0.35))
+	return c
+
+
+# --- Placer quelqu'un ---------------------------------------------------------------------------------------------------------------
 
 func _ajouter(h: Habitant) -> Habitant:
 	h.nom = (PRENOMS_F if h.femme else PRENOMS_H)[habitants.size() % 11]
+	h.lieu = lieu
 	habitants.append(h)
 	add_child(h)
 	return h
 
 
-func _debout(p: Vector3, femme: bool, graine: int, lacet: float, robe := Color(0, 0, 0, 0)) -> void:
+func _debout(p: Vector3, femme: bool, graine: int, lacet: float, robe := Color(0, 0, 0, 0)) -> Habitant:
 	var h := Habitant.creer(femme, graine, robe)
 	h.position = p
 	h.rotation.y = deg_to_rad(lacet)
-	_ajouter(h)
+	return _ajouter(h)
 
 
-func _couple(a: Vector3, b: Vector3, lacet: float, gh: int, gf: int, robe: Color) -> void:
-	_debout(a, false, gh, lacet)
-	_debout(b, true, gf, lacet - 25.0, robe)
-	var n := habitants.size()
-	habitants[n - 1].partenaire = habitants[n - 2]
-	habitants[n - 2].partenaire = habitants[n - 1]
+## Les `n` derniers arrivés bavardent ensemble.
+func _en_groupe(n: int) -> void:
+	var g := habitants.slice(-n)
+	for h in g:
+		h.groupe.assign(g)
+		h.partenaire = g[(g.find(h) + 1) % n]
 
 
-func _assis(banc: Vector3, x: float, femme: bool, graine: int) -> void:
+## Un cercle de gens qui bavardent, pas tout à fait régulier.
+func _cercle(centre: Vector3, r: float, lacet: float, femmes: Array[bool], graine: int) -> void:
+	for i in femmes.size():
+		var a := deg_to_rad(lacet) + TAU * (i + 0.12 * sin(graine + i * 2.7)) / femmes.size()
+		var p := centre + Vector3(sin(a), 0, cos(a)) * r * (1.0 + 0.1 * cos(graine + i))
+		_debout(p, femmes[i], graine + i, rad_to_deg(a) + 180.0)
+	_en_groupe(femmes.size())
+
+
+func _assis(numero: int, x: float, femme: bool, graine: int) -> void:
+	var banc := lieu.bancs[numero]
 	var h := Habitant.creer(femme, graine)
 	h.vie = Habitant.Vie.ASSIS
-	var b := Basis(Vector3.UP, deg_to_rad(banc.z))
-	h.position = Vector3(banc.x, 0, banc.y) + b * Vector3(x, 0, 0.06)
+	h.position = Vector3(banc.x, banc.w, banc.y) + Basis(Vector3.UP, deg_to_rad(banc.z)) * Vector3(x, 0, 0.06)
 	h.rotation.y = deg_to_rad(banc.z)
 	h.rayon = 0.3
 	_ajouter(h)
 
 
-func _valse(p: Vector3, graine: int) -> void:
-	for k in 2:
-		var h := Habitant.creer(k == 1, graine + k * 3)
-		h.vie = Habitant.Vie.VALSE
-		h.cote = float(k)
-		h.position = p
-		_ajouter(h)
-
-
-func _promenade(chemin: PackedVector3Array, a_deux: bool, graine: int, allure: float) -> void:
-	var premier: Habitant = null
+## Des promeneurs sur une boucle ; `ou` : où ils en sont au départ, de 0 à 1.
+func _promenade(chemin: PackedVector3Array, a_deux: bool, graine: int, allure: float, ou := 0.0) -> void:
 	for k in (2 if a_deux else 1):
 		var h := Habitant.creer(k == 1 or (not a_deux and graine % 2 == 1), graine + k)
 		h.vie = Habitant.Vie.PROMENADE
 		h.chemin = chemin
 		h.allure = allure
 		h.cote = 0.62 * k
-		h.position = chemin[0]
+		h.position = chemin[int(ou * chemin.size()) % chemin.size()]
+		h.debut = ou
 		_ajouter(h)
-		if k == 0:
-			premier = h
+	if a_deux:
+		var n := habitants.size()
+		habitants[n - 1].partenaire = habitants[n - 2]
+		habitants[n - 2].partenaire = habitants[n - 1]
+
+
+# --- Les couples qui valsent -----------------------------------------------------------------------------------------------------------
+
+func _bal(piste: Vector4, graine: int) -> void:
+	var c := Vector3(piste.x, piste.y, piste.z)
+	var couple: Array[Habitant] = []
+	for k in 2:
+		var h := Habitant.creer(k == 1, graine + k * 3)
+		h.vie = Habitant.Vie.DANSE
+		h.position = c + Vector3(0, 0, 0.6 * (2 * k - 1))
+		h.rotation.y = PI * k
+		couple.append(_ajouter(h))
+	couple[0].partenaire = couple[1]
+	couple[1].partenaire = couple[0]
+	_bals.append({"a": couple[0], "b": couple[1], "piste": piste, "danse": null, "temps": 0.0, "graine": graine * 101})
+
+
+func _process(delta: float) -> void:
+	for b in _bals:
+		b["temps"] -= delta
+		if b["temps"] > 0.0:
+			continue
+		if b["danse"] == null:
+			_lancer(b)
 		else:
-			h.partenaire = premier
-			premier.partenaire = h
+			b["temps"] = INF
+			(b["danse"] as Duo).arreter()
 
 
-## Une boucle autour de la fontaine, légèrement ovale pour éviter bancs et massifs.
-func _anneau(r: float, depart: float, sens := 1.0) -> PackedVector3Array:
-	var c := PackedVector3Array()
-	for i in 24:
-		var a := depart + sens * TAU * i / 24.0
-		c.append(Vector3(sin(a) * minf(r, 11.8), 0, cos(a) * r * (0.92 if cos(a) < 0.0 else 1.0)))
-	return c
+func _lancer(b: Dictionary) -> void:
+	var z: Vector4 = b["piste"]
+	b["graine"] += 1
+	var d := Duo.creer(lieu, b["a"], b["b"], Vector3(z.x, z.y, z.z), (b["a"] as Node3D).rotation.y, b["graine"], z.w)
+	d.finie.connect(func() -> void:
+		b["danse"] = null
+		b["temps"] = 7.0)
+	b["danse"] = d
+	b["temps"] = DUREE_BAL + float(b["graine"] % 5) * 9.0
+	lieu.danser(d)
 
+
+## Danse-t-il déjà ?
+func danse(h: Habitant) -> bool:
+	return h.geste.mene() or h.vie == Habitant.Vie.DANSE
+
+
+# --- Paroles ---------------------------------------------------------------------------------------------------------------------------
 
 ## L'habitant le plus proche d'un point, à moins de `portee` mètres.
 func proche(p: Vector3, portee := 3.2) -> Habitant:
@@ -135,10 +278,14 @@ func proche(p: Vector3, portee := 3.2) -> Habitant:
 	return gagnant
 
 
+func phrase() -> String:
+	return (PHRASES[lieu.id] as Array).pick_random()
+
+
 ## Réponse à un message écrit par le joueur.
-static func repondre_a(texte: String) -> String:
+func repondre_a(texte: String) -> String:
 	var t := texte.to_lower()
 	for mot: String in REPLIQUES:
 		if mot in t:
 			return (REPLIQUES[mot] as Array).pick_random()
-	return PHRASES.pick_random()
+	return phrase()

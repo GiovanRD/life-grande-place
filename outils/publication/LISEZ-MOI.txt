@@ -4,8 +4,23 @@ LIFE — Grande Place
 2. Lance LIFE_Grande_Place.exe.
    Windows peut afficher « Windows a protégé votre ordinateur » : clique sur
    « Informations complémentaires », puis « Exécuter quand même ».
-3. Choisis ton personnage, écris ton nom, puis « Entrer sur la Grande Place ».
+3. Choisis ton personnage, écris ton nom, puis « Entrer dans le jeu ».
 
 Marcher : ZQSD ou les flèches. Courir : Maj. Sauter : Espace. Regarder : glisser avec la souris.
 
-Le jeu à plusieurs et la voix n'existent pas encore : les gens de la place sont des habitants automatiques.
+LE LAC AU PAPILLON
+Passe sous l'arche fleurie de la place, ou choisis-le dans le bouton Promenades.
+
+JOUER ENSEMBLE
+Bouton aux deux silhouettes en bas de l'écran, ou touche J.
+- L'un ouvre un salon et donne son code de 5 caractères ; les autres l'écrivent, puis « Rejoindre ».
+- Sur le même Wi-Fi, sans Internet : « Ouvrir un salon sur mon Wi-Fi », et donne ton adresse.
+Tout le monde doit avoir la même version du jeu. Huit joueurs au plus.
+
+DANSER À DEUX
+Approche-toi d'un ami ou d'un habitant, puis touche F (ou Interactions, « Inviter à danser »).
+Celui qu'on invite répond avec O (oui) ou N (non). Pour s'arrêter : bouger, Échap, ou le bouton à l'écran.
+Pendant la danse, la caméra tourne seule ; glisse pour la pousser, molette pour t'approcher.
+
+La voix n'existe pas encore : on s'écrit.
+Les crédits sont dans CREDITS.txt.

@@ -8,6 +8,9 @@ const TEMPS := 0.62                    # durée d'un temps de la valse, en secon
 const ACCOMPAGNEMENT: Array[Array] = [[-12, 4, 7], [-15, 0, 4], [-7, 0, 5], [-5, 2, 7], [-12, 4, 7], [-8, 4, 7], [-7, 0, 9], [-5, 5, 7]]
 const MELODIE: Array[Array] = [[16, null, 19], [12, null, 16], [17, 16, 12], [14, null, null], [16, 19, 24], [23, null, 19], [21, 17, 12], [14, 11, null]]
 
+## Où en est la musique, en temps (les mesures commencent aux multiples de trois) : les danses s'y accordent.
+static var battement := 0.0
+
 var _musique: AudioStreamPlayer
 var _note: AudioStreamWAV
 var _temps := 0
@@ -44,8 +47,16 @@ func tinter() -> void:
 		await get_tree().create_timer(0.09).timeout
 
 
+## Une danse à deux commence : la mesure repart avec elle. `depuis` : secondes écoulées dans la danse.
+func caler(depuis: float) -> void:
+	var t := depuis / TEMPS
+	_temps = ceili(t)
+	_attente = (_temps - t) * TEMPS
+
+
 func _process(delta: float) -> void:
 	_attente -= delta
+	battement = _temps - _attente / TEMPS
 	if _attente > 0.0:
 		return
 	_attente = maxf(_attente + TEMPS, 0.0)

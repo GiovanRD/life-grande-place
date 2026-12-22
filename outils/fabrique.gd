@@ -390,11 +390,16 @@ func etoffe(haut_gauche: Vector3, haut_droit: Vector3, hauteur: float, n: Vector
 # --- Éclairage ---------------------------------------------------------------------------------------------------------
 
 const FORCE_LAMPES := 0.27
-const VERS_SOLEIL := Vector3(0.52, 0.42, 0.74)
-const SOLEIL := Color(1.05, 0.66, 0.50)
-const CIEL_HAUT := Color(0.26, 0.21, 0.50)
-const CIEL_BAS := Color(0.52, 0.27, 0.42)
 const SOL := Color(0.24, 0.10, 0.15)
+
+## Le couchant du lieu ; ceux-ci sont ceux de la Grande Place.
+var vers_soleil := Vector3(0.52, 0.42, 0.74)
+var soleil_ := Color(1.05, 0.66, 0.50)
+var ciel_haut := Color(0.26, 0.21, 0.50)
+var ciel_bas := Color(0.52, 0.27, 0.42)
+## Matières qui font de l'ombre, et celles qui laissent passer la lumière.
+var ombrantes: Array[String] = ["marbre", "or", "roche", "bois", "toit"]
+var feuilles: Array[String] = ["feuillage"]
 
 var _grille := {}
 
@@ -403,7 +408,7 @@ var _grille := {}
 func corps() -> StaticBody3D:
 	var faces := PackedVector3Array()
 	for cle: String in surfaces:
-		if cle.get_slice("/", 1) in ["marbre", "or", "roche", "bois", "toit"]:
+		if cle.get_slice("/", 1) in ombrantes:
 			var s: Surface = surfaces[cle]
 			for i in s.idx:
 				faces.append(s.v[i])
@@ -433,10 +438,10 @@ func preparer_lampes() -> void:
 					_grille[c].append(l)
 
 
-static func ciel(d: Vector3) -> Color:
+func ciel(d: Vector3) -> Color:
 	if d.y < 0.0:
 		return SOL
-	return CIEL_BAS.lerp(CIEL_HAUT, smoothstep(0.0, 0.65, d.y))
+	return ciel_bas.lerp(ciel_haut, smoothstep(0.0, 0.65, d.y))
 
 
 ## Lumière reçue par un point : ciel visible, rebonds, soleil couchant, lampes. En lumière linéaire.
@@ -463,11 +468,11 @@ func lumiere(espace: PhysicsDirectSpaceState3D, p: Vector3, n: Vector3, feuille 
 			var dist: float = o.distance_to(choc["position"])
 			somme += Color(0.08, 0.028, 0.055).lerp(ciel(d), 0.45 * smoothstep(0.8, 9.0, dist))
 	somme /= nb
-	var soleil := maxf(n.dot(VERS_SOLEIL.normalized()), 0.35 if feuille else 0.0)
+	var soleil := maxf(n.dot(vers_soleil.normalized()), 0.35 if feuille else 0.0)
 	if soleil > 0.0:
-		rayon.to = o + VERS_SOLEIL.normalized() * 60.0
+		rayon.to = o + vers_soleil.normalized() * 60.0
 		if espace.intersect_ray(rayon).is_empty():
-			somme += SOLEIL * soleil * 0.85
+			somme += soleil_ * soleil * 0.85
 	for l: Dictionary in _grille.get(Vector3i((p / 4.0).floor()), []):
 		var v: Vector3 = l["p"] - p
 		var r: float = l["r"]
@@ -492,7 +497,7 @@ func maillage(cle: String, espace: PhysicsDirectSpaceState3D) -> ArrayMesh:
 	var couleurs := PackedColorArray()
 	couleurs.resize(s.v.size())
 	var vus := {}
-	var feuille := cle.ends_with("feuillage")
+	var feuille := cle.get_slice("/", 1) in feuilles
 	for i in s.v.size():
 		var k := [s.v[i].snapped(Vector3.ONE * 0.02), s.n[i].snapped(Vector3.ONE * 0.1)]
 		if not vus.has(k):

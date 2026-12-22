@@ -1,7 +1,7 @@
 class_name Accueil
 extends CanvasLayer
-## Écran de choix : les quatre membres de LIFE, le nom du joueur, et l'entrée sur la place. Le personnage choisi se
-## montre devant la fontaine, dans le vrai décor.
+## Écran de choix : les quatre membres de LIFE, le nom du joueur, et l'entrée dans le jeu. Le personnage choisi se
+## montre dans le vrai décor.
 
 signal choisi(id: String)
 signal entrer(id: String, pseudo: String)
@@ -33,7 +33,7 @@ func ouvrir(depart: String, pseudo: String) -> void:
 	_nom = _poser(fiche, Rect2(20, 20, 400, 52), "", 38)
 	_titre = _poser(fiche, Rect2(20, 72, 400, 32), "", 21)
 	_titre.add_theme_color_override("font_color", Cadre.DORE)
-	_poser(fiche, Rect2(20, 122, 400, 28), "Votre nom sur la place", 18)
+	_poser(fiche, Rect2(20, 122, 400, 28), "Votre nom dans le jeu", 18)
 	var fond := Cadre.creer(Rect2(50, 154, 340, 54), 27.0)
 	fond.mouse_filter = Control.MOUSE_FILTER_PASS
 	fiche.add_child(fond)
@@ -52,7 +52,7 @@ func ouvrir(depart: String, pseudo: String) -> void:
 	_champ.text_submitted.connect(func(_t: String) -> void: _valider())
 	fond.add_child(_champ)
 	var b := Button.new()
-	b.text = "Entrer sur la Grande Place"
+	b.text = "Entrer dans le jeu"
 	b.position = Vector2(50, 240)
 	b.size = Vector2(340, 70)
 	b.focus_mode = Control.FOCUS_NONE

@@ -6,6 +6,7 @@ uniform sampler2D image : source_color, filter_linear_mipmap;
 uniform float gain = 1.25;
 uniform vec3 teinte : source_color = vec3(0.93, 0.86, 1.0);
 uniform float vent = 1.0;
+uniform float brume = 1.0;          // 0 : aucun voile au loin
 varying vec3 v_monde;
 void vertex() {
 	vec3 m = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
@@ -19,5 +20,5 @@ void fragment() {
 	if (t.a < 0.42) discard;
 	vec3 l = lumiere_cuite(COLOR.rgb);
 	vec3 c = t.rgb * teinte * (l * gain + vec3(0.07, 0.03, 0.08));
-	ALBEDO = finir(c, distance(CAMERA_POSITION_WORLD, v_monde));
+	ALBEDO = finir(c, distance(CAMERA_POSITION_WORLD, v_monde) * brume);
 }

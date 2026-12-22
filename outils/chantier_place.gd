@@ -20,6 +20,9 @@ func batir(atelier: Fabrique) -> void:
 	for b in Plan.BANCS:
 		_banc(b)
 	_belvedere()
+	var alea := RandomNumberGenerator.new()
+	alea.seed = 77
+	ChantierLac.arche(f, Vector3(Plan.PORTAIL.x, 0, Plan.PORTAIL.y), 0.0, alea, "feuillage")        # vers le Lac au papillon
 
 
 # --- Fontaine --------------------------------------------------------------------------------------------------------

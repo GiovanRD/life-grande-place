@@ -1,0 +1,332 @@
+class_name Lieu
+extends Node3D
+## Un endroit du monde où l'on marche (la Grande Place, le Lac au papillon). Le joueur, la foule, la danse et la carte
+## lui demandent où est le sol, ce qui arrête les pas, où sont les bancs et par où passer. Un seul lieu est dans la
+## scène à la fois : Jeu retire l'autre.
+##
+## Il sait aussi faire ce que les deux lieux ont en commun : charger leur décor, le ciel, le reflet, les papillons d'or.
+
+## 0 : tout ; 1 et 2 : de moins en moins de détails, pour les machines qui peinent (voir Jeu).
+static var allege := 0
+
+const COUCHE_DECOR := 1        # vu par la caméra et par le reflet
+const COUCHE_SANS_REFLET := 2  # sol, eau, petites choses
+
+var id := ""
+var titre := ""
+var bienvenue := ""                        # « Bienvenue … »
+## Vue d'arrivée.
+var depart := Vector3.ZERO
+var lacet := 0.0
+var tangage := 0.0
+var champ := 50.0
+## Vue d'ouverture : la caméra du visuel, montrée un instant avant de rejoindre le joueur.
+var ouverture := Transform3D.IDENTITY
+var a_ouverture := false
+## Bancs et sièges : x, z, orientation en degrés (0 : regarde vers +Z), hauteur du sol à cet endroit.
+var bancs: Array[Vector4] = []
+## Ce qui arrête les pas : x, z, rayon.
+var obstacles: Array[Vector3] = []
+## Où danser : x, hauteur, z, rayon libre.
+var pistes: Array[Vector4] = []
+## Passage vers l'autre lieu : x, hauteur, z, rayon.
+var passage := Vector4.ZERO
+var destination := ""
+var promenades := {}
+
+var environnement: Environment
+var reflet: SubViewport
+
+var _camera_reflet: Camera3D
+var _matieres := {}
+var _bruit: Texture2D
+
+
+# --- Ce que le joueur demande au lieu -------------------------------------------------------------------------------------
+
+## Hauteur du sol sous un point.
+func sol(_p: Vector2) -> float:
+	return 0.0
+
+
+## Ramène un point là où l'on peut marcher.
+func borner(p: Vector2, _marge := 1.0) -> Vector2:
+	return p
+
+
+## La caméra ne doit pas aller là.
+func gene(_p: Vector3) -> bool:
+	return false
+
+
+## Chemin à pied de `a` à `b`.
+func itineraire(_a: Vector3, b: Vector3) -> PackedVector3Array:
+	return PackedVector3Array([b])
+
+
+## Peut-on envoyer le joueur ici depuis la carte ?
+func atteignable(_p: Vector2) -> bool:
+	return true
+
+
+## Un endroit au hasard où poser un papillon d'or à attraper.
+func un_coin(_alea: RandomNumberGenerator) -> Vector3:
+	return Vector3(0, 1.2, 0)
+
+
+## Repousse un point hors des obstacles, puis dans les limites.
+func pousser(q: Vector2, taille: float) -> Vector2:
+	for tour in 2:
+		for o in obstacles:
+			var d := q - Vector2(o.x, o.y)
+			var r := o.z + taille
+			if d.length_squared() < r * r:
+				q = Vector2(o.x, o.y) + (d.normalized() if d.length_squared() > 0.0001 else Vector2.DOWN) * r
+	return borner(q)
+
+
+## Les danses en cours dans ce lieu.
+var danses: Array[Duo] = []
+
+
+## Installe une danse à deux ; elle se retire d'elle-même quand elle est finie.
+func danser(d: Duo) -> void:
+	danses.append(d)
+	d.finie.connect(func() -> void: danses.erase(d))
+	add_child(d)
+
+
+## Où un couple qui se trouve en `p` peut tourner sans rien heurter : x, hauteur, z, rayon libre.
+func piste_libre(p: Vector3) -> Vector4:
+	var q := Vector2(p.x, p.z)
+	for k in 16:
+		for d in danses:
+			q = _loin_de(q, d, 3.7)
+		q = pousser(q, 2.1)
+	if q.distance_to(Vector2(p.x, p.z)) < 3.5 and degage(q, 1.9) and _personne(q):
+		return Vector4(q.x, sol(q), q.y, 2.2)
+	var choix := pistes[0]
+	var mieux := INF
+	for z in pistes:
+		var d := Vector2(z.x, z.z).distance_to(Vector2(p.x, p.z)) + (0.0 if _personne(Vector2(z.x, z.z)) else 60.0)
+		if d < mieux:
+			mieux = d
+			choix = z
+	return choix
+
+
+func _personne(q: Vector2) -> bool:
+	return danses.all(func(d: Duo) -> bool: return Vector2(d.position.x, d.position.z).distance_to(q) > 3.2)
+
+
+static func _loin_de(q: Vector2, d: Duo, r: float) -> Vector2:
+	var e := q - Vector2(d.position.x, d.position.z)
+	return q if e.length() >= r else Vector2(d.position.x, d.position.z) + (e.normalized() if e.length() > 0.01 else Vector2.RIGHT) * r
+
+
+func degage(q: Vector2, rayon: float) -> bool:
+	for o in obstacles:
+		if q.distance_to(Vector2(o.x, o.y)) < o.z + rayon:
+			return false
+	return borner(q, 1.0 + rayon).distance_to(q) < 0.05
+
+
+# --- Matières et décor ---------------------------------------------------------------------------------------------------------
+
+static func _shader(nom: String, reglages: Dictionary) -> ShaderMaterial:
+	var m := ShaderMaterial.new()
+	m.shader = load("res://shaders/%s.gdshader" % nom)
+	for r: String in reglages:
+		m.set_shader_parameter(r, reglages[r])
+	return m
+
+
+func _pierre(image: String, echelle: float, teinte: Color, relief := 0.6, lustre := 0.1, gain := 1.0, doux := 0.0, blanc := 0.0) -> ShaderMaterial:
+	return _shader("pierre", {"image": load("res://textures/%s.png" % image), "relief": load("res://textures/%s_relief.png" % image),
+		"echelle": echelle, "teinte": teinte, "force_relief": relief, "lustre": lustre, "gain": gain, "doux": doux, "blanc": blanc})
+
+
+func _matiere(nom: String) -> ShaderMaterial:
+	if not _matieres.has(nom):
+		_matieres[nom] = _creer(nom)
+	return _matieres[nom]
+
+
+## Les matières communes ; chaque lieu ajoute les siennes.
+func _creer(nom: String) -> ShaderMaterial:
+	match nom:
+		"marbre": return _pierre("marbre", 0.25, Color(1.0, 0.98, 0.96), 0.5, 0.1, 1.06, 0.6, 0.55)
+		"bois": return _pierre("roche", 1.4, Color(1.0, 0.72, 0.46), 0.5, 0.15, 1.7, 0.2)
+		"ecorce": return _pierre("roche", 1.1, Color(0.46, 0.34, 0.40), 1.0, 0.05)
+		"or": return _shader("metal", {})
+		"bronze": return _shader("metal", {"teinte": Color(0.50, 0.33, 0.24), "creux": Color(0.09, 0.05, 0.08), "eclat": 0.48})
+		"vitre_lampe": return _shader("verre", {"image": _uni(), "bruit": _bruit, "teinte": Color(1.0, 0.54, 0.28), "force": 1.05, "halo": 0.9})
+		"lueur": return _shader("lueur", {})
+	push_error("Matière inconnue : " + nom)
+	return null
+
+
+## Un verre lisse, sans dessin (lanternes).
+static func _uni() -> Texture2D:
+	var i := Image.create(4, 4, false, Image.FORMAT_RGB8)
+	i.fill(Color(1.0, 0.93, 0.82))
+	return ImageTexture.create_from_image(i)
+
+
+## Charge tous les maillages d'un dossier (section-matiere.res). `sans_reflet` : ceux que l'eau n'a pas à refléter.
+func _charger(dossier: String, sans_reflet: Array[String], etendue: AABB) -> Dictionary:
+	var poses := {}
+	for fichier in ResourceLoader.list_directory(dossier):
+		if not fichier.ends_with(".res") or fichier == "lumiere_sol.res":
+			continue
+		var nom := fichier.get_basename()
+		var m := MeshInstance3D.new()
+		m.name = nom.replace("-", "_")
+		m.mesh = load(dossier + fichier)
+		m.material_override = _matiere("lueur" if nom == "lueurs" else _nom_matiere(nom.get_slice("-", 1), nom.get_slice("-", 0)))
+		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		if nom in sans_reflet:
+			m.layers = COUCHE_SANS_REFLET
+		if nom == "lueurs":
+			m.custom_aabb = etendue
+		add_child(m)
+		poses[nom] = m
+	return poses
+
+
+func _nom_matiere(nom: String, _section: String) -> String:
+	return nom
+
+
+# --- Ciel et lumière des personnages ---------------------------------------------------------------------------------------------
+
+## Le ciel peint ; `lampes` : [d'où vient la lumière, couleur, force]. Le décor a sa lumière cuite : elles n'éclairent que
+## les personnages.
+func _faire_ciel(image: String, ambiance: Color, force: float, lampes: Array[Array]) -> void:
+	environnement = Environment.new()
+	var ciel := Sky.new()
+	ciel.sky_material = _shader("ciel", {"image": load("res://textures/%s.png" % image), "decalage": 0.0})
+	ciel.radiance_size = Sky.RADIANCE_SIZE_32
+	ciel.process_mode = Sky.PROCESS_MODE_QUALITY
+	environnement.background_mode = Environment.BG_SKY
+	environnement.sky = ciel
+	environnement.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	environnement.ambient_light_color = ambiance
+	environnement.ambient_light_energy = force
+	environnement.reflected_light_source = Environment.REFLECTION_SOURCE_DISABLED
+	environnement.tonemap_mode = Environment.TONE_MAPPER_LINEAR
+	var we := WorldEnvironment.new()
+	we.environment = environnement
+	add_child(we)
+	for l in lampes:
+		var d := DirectionalLight3D.new()
+		d.look_at_from_position(l[0], Vector3.ZERO)
+		d.light_color = l[1]
+		d.light_energy = l[2]
+		add_child(d)
+
+
+# --- Reflet -----------------------------------------------------------------------------------------------------------------------------
+
+func _faire_reflet() -> void:
+	reflet = SubViewport.new()
+	reflet.name = "Reflet"
+	reflet.size = Vector2i(512, 256)
+	reflet.render_target_update_mode = SubViewport.UPDATE_ONCE
+	reflet.positional_shadow_atlas_size = 0
+	add_child(reflet)
+	_camera_reflet = Camera3D.new()
+	_camera_reflet.cull_mask = COUCHE_DECOR
+	reflet.add_child(_camera_reflet)
+
+
+## La caméra du reflet : la même, retournée sous le sol. (Le sol lit son image tête en bas.)
+func _process(_d: float) -> void:
+	var c := get_viewport().get_camera_3d()
+	if c == null or _camera_reflet == null or Engine.get_process_frames() % [2, 3, 5][allege] != 0:
+		return
+	var t := c.global_transform
+	var avant := -t.basis.z
+	var dessous := Vector3(t.origin.x, -maxf(t.origin.y, 0.05), t.origin.z)
+	_camera_reflet.look_at_from_position(dessous, dessous + Vector3(avant.x, -avant.y, avant.z), Vector3.UP)
+	_camera_reflet.fov = c.fov
+	_camera_reflet.near = c.near
+	_camera_reflet.far = 170.0
+	reflet.render_target_update_mode = SubViewport.UPDATE_ONCE
+
+
+func taille_reflet(hauteur: int) -> void:
+	var v := get_viewport().get_visible_rect().size
+	reflet.size = Vector2i(maxi(int(hauteur * v.x / maxf(v.y, 1.0)), 2), hauteur)
+
+
+# --- Petits maillages --------------------------------------------------------------------------------------------------------------------
+
+static func _en_maillage(v: PackedVector3Array, uv: PackedVector2Array, idx: PackedInt32Array, uv2 := PackedVector2Array(), couleurs := PackedColorArray(), n := PackedVector3Array()) -> ArrayMesh:
+	var t := []
+	t.resize(Mesh.ARRAY_MAX)
+	t[Mesh.ARRAY_VERTEX] = v
+	if not uv.is_empty():
+		t[Mesh.ARRAY_TEX_UV] = uv
+	if not uv2.is_empty():
+		t[Mesh.ARRAY_TEX_UV2] = uv2
+	if not couleurs.is_empty():
+		t[Mesh.ARRAY_COLOR] = couleurs
+	if not n.is_empty():
+		t[Mesh.ARRAY_NORMAL] = n
+	t[Mesh.ARRAY_INDEX] = idx
+	var m := ArrayMesh.new()
+	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, t)
+	return m
+
+
+## Grands halos doux : [position, taille, couleur].
+func _faire_halos(halos: Array[Array], etendue: AABB) -> void:
+	var v := PackedVector3Array()
+	var uv := PackedVector2Array()
+	var uv2 := PackedVector2Array()
+	var c := PackedColorArray()
+	var idx := PackedInt32Array()
+	for h in halos:
+		var o := v.size()
+		for q: Vector2 in [Vector2(-1, -1), Vector2(1, -1), Vector2(1, 1), Vector2(-1, 1)]:
+			v.append(h[0])
+			uv.append(q)
+			uv2.append(Vector2(h[1], fmod(o * 0.0618, 1.0)))
+			c.append(h[2])
+		idx.append_array([o, o + 1, o + 2, o, o + 2, o + 3])
+	var e := MeshInstance3D.new()
+	e.mesh = _en_maillage(v, uv, idx, uv2, c)
+	e.material_override = _shader("brume", {})
+	e.custom_aabb = etendue
+	add_child(e)
+
+
+## Une grille plate de deux moitiés, pour que les ailes se plient au milieu.
+static func maillage_papillon() -> ArrayMesh:
+	var v := PackedVector3Array()
+	var uv := PackedVector2Array()
+	for x in 3:
+		for y in 2:
+			v.append(Vector3(x - 1, 0.95 - y * 2.0, 0) * 0.5)
+			uv.append(Vector2(x * 0.5, y))
+	return _en_maillage(v, uv, PackedInt32Array([0, 2, 1, 1, 2, 3, 2, 4, 3, 3, 4, 5]))
+
+
+## Papillons d'or posés dans le décor : [position, envergure, lacet, tangage].
+func _faire_papillons(liste: Array[Array]) -> void:
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_custom_data = true
+	mm.mesh = maillage_papillon()
+	mm.instance_count = liste.size()
+	for i in liste.size():
+		var p := liste[i]
+		var b := Basis.from_euler(Vector3(deg_to_rad(p[3]), deg_to_rad(p[2]), 0)).scaled(Vector3.ONE * p[1])
+		mm.set_instance_transform(i, Transform3D(b, p[0]))
+		mm.set_instance_custom_data(i, Color(fmod(i * 0.618, 1.0), 0, 0))
+	var e := MultiMeshInstance3D.new()
+	e.name = "PapillonsOr"
+	e.multimesh = mm
+	e.material_override = _shader("papillon", {"image": load("res://textures/papillon.png"), "amplitude": 0.10, "repos": 0.30, "force": 1.0})
+	add_child(e)

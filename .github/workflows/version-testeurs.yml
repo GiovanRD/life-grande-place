@@ -102,7 +102,7 @@ jobs:
           timeout 15m ~/godot/godot --headless --path . --export-release "Windows" ../export_windows/LIFE_Grande_Place.exe
           cd ../export_windows
           test -s LIFE_Grande_Place.exe
-          cp "$GITHUB_WORKSPACE/outils/publication/LISEZ-MOI.txt" .
+          cp "$GITHUB_WORKSPACE"/outils/publication/*.txt .
           zip -q -r "$RUNNER_TEMP/LIFE_Grande_Place_Windows.zip" .
           ls -l . "$RUNNER_TEMP/LIFE_Grande_Place_Windows.zip"
 
