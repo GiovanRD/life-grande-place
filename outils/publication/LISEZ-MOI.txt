@@ -11,6 +11,14 @@ Marcher : ZQSD ou les flèches. Courir : Maj. Sauter : Espace. Regarder : glisse
 LE LAC AU PAPILLON
 Passe sous l'arche fleurie de la place, ou choisis-le dans le bouton Promenades.
 
+LE CASINO LIFE
+Passe les portes d'or au fond du jardin de la place, ou choisis-le dans le bouton Promenades.
+Approche-toi d'une table ou d'une machine à sous, puis touche G (ou le bouton « Jouer… »).
+- Blackjack, roulette, baccara, trois dés, poker, roue de la fortune : tes amis peuvent s'asseoir à la même table.
+- Choisis un jeton, touche une case, puis le bouton doré (ou Espace). « Règles » explique chaque jeu.
+- Pour partir : Échap ou « Quitter la table ».
+On n'y joue que les pièces du jeu, jamais d'argent. À sec ? Les papillons d'or valent 50 pièces.
+
 JOUER ENSEMBLE
 Bouton aux deux silhouettes en bas de l'écran, ou touche J.
 - L'un ouvre un salon et donne son code de 5 caractères ; les autres l'écrivent, puis « Rejoindre ».

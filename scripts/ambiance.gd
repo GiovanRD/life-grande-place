@@ -1,6 +1,6 @@
 class_name Ambiance
 extends Node
-## Les sons de la place, fabriqués par le jeu lui-même : l'eau de la fontaine et une petite valse de boîte à musique.
+## Les sons du jeu, fabriqués par lui-même : l'eau, une petite valse de boîte à musique et les bruits du casino.
 
 const CADENCE := 22050
 const TEMPS := 0.62                    # durée d'un temps de la valse, en secondes
@@ -15,6 +15,10 @@ var _musique: AudioStreamPlayer
 var _note: AudioStreamWAV
 var _temps := 0
 var _attente := 1.5
+var _eau_ici: AudioStreamPlayer3D
+var _effets: AudioStreamPlayer
+var _bille: AudioStreamPlayer
+var _bruits := {}
 
 
 func _ready() -> void:
@@ -26,14 +30,15 @@ func _ready() -> void:
 	_musique.volume_db = -17.0
 	add_child(_musique)
 	_musique.play()
-	var eau := AudioStreamPlayer3D.new()
-	eau.stream = _eau()
-	eau.position = Vector3(0, 1.8, 0)
-	eau.unit_size = 5.0
-	eau.max_db = -9.0
-	eau.volume_db = -9.0
-	add_child(eau)
-	eau.play()
+	_faire_bruits()
+	_eau_ici = AudioStreamPlayer3D.new()
+	_eau_ici.stream = _eau()
+	_eau_ici.position = Vector3(0, 1.8, 0)
+	_eau_ici.unit_size = 5.0
+	_eau_ici.max_db = -9.0
+	_eau_ici.volume_db = -9.0
+	add_child(_eau_ici)
+	_eau_ici.play()
 
 
 func regler(oui: bool) -> void:
@@ -87,6 +92,95 @@ static func _cloche() -> AudioStreamWAV:
 		s *= minf(t * 400.0, 1.0) * (1.0 - smoothstep(1.7, 2.0, t))
 		o.encode_s16(i * 2, int(s * 15000.0))
 	return _son(o)
+
+
+# --- Le casino ------------------------------------------------------------------------------------------------------------------------
+
+## Où est l'eau de ce lieu : la fontaine, les jets du lac, la cascade du casino.
+func placer(lieu: Lieu) -> void:
+	_eau_ici.position = Vector3(PlanCasino.CASCADE.x, 1.2, PlanCasino.CASCADE.y) if lieu.id == "casino" else Vector3(0, 1.8, 0)
+	_eau_ici.volume_db = -16.0 if lieu.id == "casino" else -9.0
+
+
+## Un bruit de jeu : jeton, carte, tic, de, rouleau, levier, bille ou gain.
+func bruit(nom: String, volume := 0.0) -> void:
+	if nom == "gain":
+		for n: int in [12, 16, 19, 24, 28, 31]:
+			_jouer(n, 3.0 + volume)
+			await get_tree().create_timer(0.075).timeout
+		return
+	if nom == "bille":                                      # elle roule sur le bord, ralentit, puis on n'entend plus que ses rebonds
+		_bille.stop()
+		_bille.pitch_scale = 1.35
+		_bille.volume_db = -20.0 + volume
+		_bille.play()
+		var t := create_tween().set_parallel()
+		t.tween_property(_bille, "pitch_scale", 0.6, 5.2)
+		t.tween_property(_bille, "volume_db", -34.0 + volume, 5.2).set_ease(Tween.EASE_IN)
+		t.chain().tween_callback(_bille.stop)
+		return
+	var p := _effets.get_stream_playback() as AudioStreamPlaybackPolyphonic
+	if p and _bruits.has(nom):
+		p.play_stream(_bruits[nom], 0.0, volume, randf_range(0.94, 1.06))
+
+
+func _faire_bruits() -> void:
+	_effets = AudioStreamPlayer.new()
+	var voix := AudioStreamPolyphonic.new()
+	voix.polyphony = 12
+	_effets.stream = voix
+	_effets.volume_db = -11.0
+	add_child(_effets)
+	_effets.play()
+	# [durée, notes (Hz), extinction, part de souffle, force, second coup (s)]
+	_bruits["jeton"] = _choc(0.11, [3150.0, 4720.0, 6900.0], 70.0, 0.10, 0.60, 0.042)
+	_bruits["carte"] = _choc(0.12, [240.0], 34.0, 0.85, 0.42, 0.0)
+	_bruits["tic"] = _choc(0.03, [1900.0, 3300.0], 190.0, 0.15, 0.50, 0.0)
+	_bruits["de"] = _choc(0.09, [430.0, 910.0], 62.0, 0.25, 0.80, 0.05)
+	_bruits["rouleau"] = _choc(0.14, [150.0, 320.0], 34.0, 0.12, 0.95, 0.0)
+	_bruits["levier"] = _choc(0.24, [210.0, 540.0], 24.0, 0.35, 0.70, 0.11)
+	_bille = AudioStreamPlayer.new()
+	_bille.stream = _roulement()
+	add_child(_bille)
+
+
+static func _choc(duree: float, notes: Array, vite: float, souffle: float, force: float, second: float) -> AudioStreamWAV:
+	var alea := RandomNumberGenerator.new()
+	alea.seed = 5
+	var n := int(CADENCE * duree)
+	var o := PackedByteArray()
+	o.resize(n * 2)
+	var doux := 0.0
+	for i in n:
+		var t := float(i) / CADENCE
+		var u := t - second if second > 0.0 and t > second else t
+		doux += (alea.randf_range(-1.0, 1.0) - doux) * 0.55
+		var s := doux * souffle
+		for f: float in notes:
+			s += sin(TAU * f * u) * (1.0 - souffle) / notes.size()
+		s *= exp(-u * vite) * minf(u * 1500.0 + 0.1, 1.0) * force * minf((duree - t) * 200.0, 1.0)
+		o.encode_s16(i * 2, int(clampf(s, -1.0, 1.0) * 26000.0))
+	return _son(o)
+
+
+## La bille sur le bois : un grondement d'une seconde, qui boucle.
+static func _roulement() -> AudioStreamWAV:
+	var alea := RandomNumberGenerator.new()
+	alea.seed = 3
+	var o := PackedByteArray()
+	o.resize(CADENCE * 2)
+	var a := 0.0
+	var b := 0.0
+	for i in CADENCE:
+		var x := alea.randf_range(-1.0, 1.0)
+		a += (x - a) * 0.30
+		b += (a - b) * 0.08
+		var s := (a - b) * (0.65 + 0.35 * sin(TAU * 5.0 * i / CADENCE))
+		o.encode_s16(i * 2, int(clampf(s, -1.0, 1.0) * 24000.0))
+	var son := _son(o)
+	son.loop_mode = AudioStreamWAV.LOOP_FORWARD
+	son.loop_end = CADENCE
+	return son
 
 
 ## L'eau : un souffle filtré qui se raccorde, avec des gouttes plus claires.

@@ -22,9 +22,13 @@ signal invitation_retiree(de: int)
 signal reponse(de: int, oui: bool)
 signal danse_ouverte(d: Dictionary)
 signal danse_fermee(numero: int, quand: float)
+signal demande(de: int, jeu: String, quoi: String, valeurs: Array)     # hôte : quelqu'un joue à une table du casino
+signal table(e: Dictionary)                # l'état d'une table du casino
+signal compte(jeu: String, pieces: int, motif: String)
+signal non(pourquoi: String, montant: int)
 
 const JEU := "LIFE Grande Place"
-const VERSION := 1                         # à augmenter quand les messages changent
+const VERSION := 2                         # à augmenter quand les messages changent
 const RELAIS := "34.58.36.40"              # le relais LIFE, le même que pour le premier jeu
 const PORT_RELAIS := 7778
 const PORT := 7787                         # même Wi-Fi
@@ -32,16 +36,18 @@ const PLACES := 8
 const CADENCE := 1.0 / 15.0
 const PATIENCE := 11.0                     # secondes pour se connecter
 const PATIENCE_INVITATION := 25.0
-const LIEUX: Array[String] = ["place", "lac"]
+const LIEUX: Array[String] = ["place", "lac", "casino"]
 const LONGUEUR_NOM := 16
 const LONGUEUR_TEXTE := 120
 
 ## Ce qu'un invité peut demander à l'hôte, et ce que l'hôte peut annoncer : le nom, et le type de chaque valeur.
 const ACTIONS := {"bonjour": [TYPE_STRING, TYPE_INT, TYPE_DICTIONARY], "fiche": [TYPE_DICTIONARY], "dire": [TYPE_STRING], "geste": [TYPE_STRING, TYPE_FLOAT],
-	"inviter": [TYPE_INT], "retirer": [], "repondre": [TYPE_INT, TYPE_BOOL, TYPE_DICTIONARY], "habitant": [TYPE_INT, TYPE_DICTIONARY], "arreter": []}
+	"inviter": [TYPE_INT], "retirer": [], "repondre": [TYPE_INT, TYPE_BOOL, TYPE_DICTIONARY], "habitant": [TYPE_INT, TYPE_DICTIONARY], "arreter": [],
+	"jouer": [TYPE_STRING, TYPE_STRING, TYPE_ARRAY]}
 const NOUVELLES := {"bienvenue": [TYPE_DICTIONARY, TYPE_ARRAY], "refus": [TYPE_STRING], "arrivee": [TYPE_INT, TYPE_DICTIONARY], "depart": [TYPE_INT], "fiche": [TYPE_INT, TYPE_DICTIONARY],
 	"parole": [TYPE_INT, TYPE_STRING], "geste": [TYPE_INT, TYPE_STRING, TYPE_FLOAT], "invite": [TYPE_INT], "retire": [TYPE_INT], "reponse": [TYPE_INT, TYPE_BOOL],
-	"danse": [TYPE_DICTIONARY], "fin": [TYPE_INT, TYPE_FLOAT]}
+	"danse": [TYPE_DICTIONARY], "fin": [TYPE_INT, TYPE_FLOAT],
+	"table": [TYPE_DICTIONARY], "compte": [TYPE_STRING, TYPE_INT, TYPE_STRING], "non": [TYPE_STRING, TYPE_INT]}
 
 var fiche := {"pseudo": "", "perso": "yuston", "lieu": "place"}       # la nôtre
 var joueurs := {}                          # numéro -> fiche (nous compris), quand on est dans un salon
@@ -60,6 +66,7 @@ var _etats := {}                           # hôte : numéro -> dernier état
 var _decalage := 0.0                       # de notre horloge à celle de l'hôte
 var _mesures: Array[Vector2] = []          # (aller-retour, décalage)
 var _ping := 0.0
+var _notre_numero := 1                      # le nôtre dans le salon, tant qu'on y est connecté
 
 
 func _ready() -> void:
@@ -89,7 +96,11 @@ func est_hote() -> bool:
 
 
 func moi() -> int:
-	return multiplayer.get_unique_id() if en_salon() else 1
+	if not en_salon():
+		return 1
+	if multiplayer.multiplayer_peer.get_connection_status() == MultiplayerPeer.CONNECTION_CONNECTED:
+		_notre_numero = multiplayer.get_unique_id()
+	return _notre_numero                        # la connexion vient de tomber : le numéro qu'on avait
 
 
 ## Ce qu'il faut donner aux amis : le code, ou notre adresse sur le Wi-Fi.
@@ -318,7 +329,7 @@ func _prier(quoi: String, valeurs: Array) -> void:
 @rpc("any_peer", "call_remote", "reliable")
 func _demander(quoi: String, valeurs: Array) -> void:
 	var de := multiplayer.get_remote_sender_id()
-	if not est_hote() or not _conforme(ACTIONS, quoi, valeurs) or not _jeton(de):
+	if not est_hote() or not _conforme(ACTIONS, quoi, valeurs) or not _jeton(de, quoi == "jouer"):
 		return
 	if joueurs.has(de) != (quoi == "bonjour"):
 		callv("_hote_" + quoi, [de] + valeurs)
@@ -352,13 +363,18 @@ static func _conforme(modele: Dictionary, quoi: String, valeurs: Array) -> bool:
 	return true
 
 
-## Pas plus d'une dizaine de demandes d'affilée, puis quatre par seconde.
-func _jeton(id: int) -> bool:
-	var j: Array = _jetons.get(id, [12.0, _ici()])
-	j[0] = minf(j[0] + (_ici() - j[1]) * 4.0, 12.0) - 1.0
+## Pas plus d'une dizaine de demandes d'affilée, puis quatre par seconde. À une table, on pose ses jetons bien plus vite :
+## quarante d'affilée, puis douze par seconde.
+func _jeton(id: int, a_table := false) -> bool:
+	var tous: Array = _jetons.get(id, [[12.0, _ici()], [40.0, _ici()]])
+	var j: Array = tous[1 if a_table else 0]
+	j[0] = minf(j[0] + (_ici() - j[1]) * (12.0 if a_table else 4.0), 40.0 if a_table else 12.0)
 	j[1] = _ici()
-	_jetons[id] = j
-	return j[0] >= 0.0
+	_jetons[id] = tous
+	if j[0] < 1.0:
+		return false
+	j[0] -= 1.0
+	return true
 
 
 ## Une fiche dont on est sûr, ou un dictionnaire vide.
@@ -643,3 +659,38 @@ func danser_avec_habitant(lequel: int, ou: Dictionary) -> void:
 
 func arreter_danse() -> void:
 	_prier("arreter", [])
+
+
+# --- Les tables du casino (voir Croupier) ---------------------------------------------------------------------------------------------------------
+
+func jouer(jeu: String, quoi: String, valeurs: Array) -> void:
+	_prier("jouer", [jeu, quoi, valeurs])
+
+
+func _hote_jouer(de: int, jeu: String, quoi: String, valeurs: Array) -> void:
+	demande.emit(de, jeu, quoi, valeurs)
+
+
+func montrer_table(a: int, e: Dictionary) -> void:
+	_annoncer(a, "table", [e])
+
+
+func donner_compte(a: int, jeu: String, pieces: int, motif: String) -> void:
+	_annoncer(a, "compte", [jeu, pieces, motif])
+
+
+func dire_non(a: int, pourquoi: String, montant: int) -> void:
+	_annoncer(a, "non", [pourquoi, montant])
+
+
+func _sur_table(e: Dictionary) -> void:
+	table.emit(e)
+
+
+func _sur_compte(jeu: String, pieces: int, motif: String) -> void:
+	if absi(pieces) <= 10000000 and motif in ["mise", "rendu", "gain", "cave"]:
+		compte.emit(jeu, pieces, motif)
+
+
+func _sur_non(pourquoi: String, montant: int) -> void:
+	non.emit(propre(pourquoi, 120, "Ce n'est pas possible."), clampi(montant, 0, 1000000))

@@ -1,6 +1,6 @@
 class_name Lieu
 extends Node3D
-## Un endroit du monde où l'on marche (la Grande Place, le Lac au papillon). Le joueur, la foule, la danse et la carte
+## Un endroit du monde où l'on marche (la Grande Place, le Lac au papillon, le Casino LIFE). Le joueur, la foule, la danse et la carte
 ## lui demandent où est le sol, ce qui arrête les pas, où sont les bancs et par où passer. Un seul lieu est dans la
 ## scène à la fois : Jeu retire l'autre.
 ##
@@ -8,6 +8,13 @@ extends Node3D
 
 ## 0 : tout ; 1 et 2 : de moins en moins de détails, pour les machines qui peinent (voir Jeu).
 static var allege := 0
+
+## Les lieux du jeu et comment on en parle : son nom, « part … », « il est … », « Aller … ».
+const LIEUX := {
+	"place": {"nom": "Grande Place", "vers": "vers la Grande Place", "dans": "sur la place", "aller": "Aller à la Grande Place"},
+	"lac": {"nom": "Lac au papillon", "vers": "vers le Lac au papillon", "dans": "au lac", "aller": "Aller au Lac au papillon"},
+	"casino": {"nom": "Casino LIFE", "vers": "vers le Casino LIFE", "dans": "au casino", "aller": "Aller au Casino LIFE"},
+}
 
 const COUCHE_DECOR := 1        # vu par la caméra et par le reflet
 const COUCHE_SANS_REFLET := 2  # sol, eau, petites choses
@@ -29,10 +36,13 @@ var bancs: Array[Vector4] = []
 var obstacles: Array[Vector3] = []
 ## Où danser : x, hauteur, z, rayon libre.
 var pistes: Array[Vector4] = []
-## Passage vers l'autre lieu : x, hauteur, z, rayon.
-var passage := Vector4.ZERO
-var destination := ""
+## Passages vers les autres lieux : nom du lieu -> x, hauteur, z, rayon.
+var passages := {}
 var promenades := {}
+## Jusqu'à quelle distance le sol reflète les gens.
+var reflet_des_gens := 12.0
+## Plus de 1 : les gens bougent moins souvent de loin (ici, ils sont nombreux à être proches).
+var economie := 1.0
 
 var environnement: Environment
 var reflet: SubViewport
@@ -40,6 +50,13 @@ var reflet: SubViewport
 var _camera_reflet: Camera3D
 var _matieres := {}
 var _bruit: Texture2D
+
+
+static func creer(ou: String) -> Lieu:
+	match ou:
+		"lac": return Lac.new()
+		"casino": return Casino.new()
+	return Place.new()
 
 
 # --- Ce que le joueur demande au lieu -------------------------------------------------------------------------------------
@@ -162,8 +179,22 @@ func _creer(nom: String) -> ShaderMaterial:
 		"bronze": return _shader("metal", {"teinte": Color(0.50, 0.33, 0.24), "creux": Color(0.09, 0.05, 0.08), "eclat": 0.48})
 		"vitre_lampe": return _shader("verre", {"image": _uni(), "bruit": _bruit, "teinte": Color(1.0, 0.54, 0.28), "force": 1.05, "halo": 0.9})
 		"lueur": return _shader("lueur", {})
+		"noir": return _pierre("marbre_noir", 0.24, Color(1.0, 0.90, 0.92), 0.2, 0.42, 1.55)
+		"laque": return _shader("metal", {"teinte": Color(0.66, 0.17, 0.07), "creux": Color(0.16, 0.03, 0.02), "eclat": 0.80})
+		"laiton": return _shader("metal", {"teinte": Color(1.0, 0.70, 0.32), "creux": Color(0.42, 0.18, 0.06), "eclat": 0.95})
+		"velours_rouge": return _shader("tissu", {"coeur": Color(0.50, 0.075, 0.05), "bord": Color(0.50, 0.075, 0.05), "travers": 0.03, "soie": 0.6, "gain": 0.85})
+		"lumiere": return _shader("verre", {"image": _uni(), "bruit": _bruit, "teinte": Color(1.0, 0.62, 0.30), "force": 1.55, "halo": 0.0})
+		"lueur_ambre": return _shader("verre", {"image": _uni(), "bruit": _bruit, "teinte": Color(1.0, 0.50, 0.18), "force": 0.62, "halo": 0.9, "coeur": Vector2(0.5, 0.75)})
+		"enseigne_casino", "enseigne_bar": return _imprime(nom, {"lueur": 1.08, "gain": 0.05})
+		"neon": return _shader("neon", {"image": load("res://textures/neon.png")})
+		"lanterne": return _shader("verre", {"image": load("res://textures/lanterne.png"), "bruit": _bruit, "force": 0.95, "coeur": Vector2(0.5, 0.52), "halo": 0.34})
 	push_error("Matière inconnue : " + nom)
 	return null
+
+
+## Une image de textures/ posée sur un objet (voir shaders/imprime.gdshader).
+func _imprime(image: String, reglages: Dictionary) -> ShaderMaterial:
+	return _shader("imprime", reglages.merged({"image": load("res://textures/%s.png" % image)}))
 
 
 ## Un verre lisse, sans dessin (lanternes).
@@ -300,6 +331,32 @@ func _faire_halos(halos: Array[Array], etendue: AABB) -> void:
 	e.material_override = _shader("brume", {})
 	e.custom_aabb = etendue
 	add_child(e)
+
+
+## Une chute d'eau : deux nappes de `largeur` qui tombent de `p` sur `hauteur` mètres.
+func _cascade(p: Vector3, largeur: float, hauteur: float, angle: float, m: ShaderMaterial) -> void:
+	for couche in 2:
+		var v := PackedVector3Array()
+		var uv := PackedVector2Array()
+		var idx := PackedInt32Array()
+		var nc := 8
+		var nh := 8
+		for j in nh + 1:
+			var t := float(j) / nh
+			for i in nc + 1:
+				var x := (float(i) / nc - 0.5) * largeur * (1.0 - 0.12 * couche)
+				v.append(Vector3(x, -hauteur * t, 0.35 * couche + 0.9 * sqrt(t) + 0.12 * sin(i * 1.9 + couche * 2.0)))
+				uv.append(Vector2(x + couche * 3.7 + p.x, t))
+		for j in nh:
+			for i in nc:
+				var k := j * (nc + 1) + i
+				idx.append_array([k, k + 1, k + nc + 2, k, k + nc + 2, k + nc + 1])
+		var e := MeshInstance3D.new()
+		e.mesh = _en_maillage(v, uv, idx)
+		e.material_override = m
+		e.position = p
+		e.rotation.y = angle
+		add_child(e)
 
 
 ## Une grille plate de deux moitiés, pour que les ailes se plient au milieu.

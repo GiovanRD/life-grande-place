@@ -12,8 +12,7 @@ func _init() -> void:
 	lacet = deg_to_rad(Plan.CAMERA_LACET)
 	tangage = deg_to_rad(Plan.CAMERA_TANGAGE)
 	champ = Plan.CAMERA_CHAMP
-	passage = Vector4(Plan.PORTAIL.x, 0, Plan.PORTAIL.y, 0.8)
-	destination = "lac"
+	passages = {"lac": Vector4(Plan.PORTAIL.x, 0, Plan.PORTAIL.y, 0.8), "casino": Vector4(Plan.CASINO.x - 0.29, 0, Plan.CASINO.y - 0.41, 0.9)}
 	promenades = Plan.PROMENADES
 	for b in Plan.BANCS:
 		bancs.append(Vector4(b.x, b.y, b.z, 0))
@@ -40,6 +39,12 @@ func _relever_obstacles() -> void:
 		obstacles.append(Vector3(a.x, a.y, 0.6 * a.z))
 	for x: float in [-1.0, 1.0]:
 		obstacles.append(Vector3(Plan.PORTAIL.x + 1.55 * x, Plan.PORTAIL.y, 0.4))
+	# L'entrée du casino : murs, colonnes, potelets et lanternes.
+	var base := Transform2D(-deg_to_rad(Plan.CASINO.z), Vector2(Plan.CASINO.x, Plan.CASINO.y))
+	for x: float in [-1.0, 1.0]:
+		for o: Vector3 in [Vector3(1.62, 0.0, 0.42), Vector3(1.72, 0.42, 0.40), Vector3(1.22, 1.05, 0.12), Vector3(1.22, 2.05, 0.12), Vector3(1.22, 3.05, 0.12), Vector3(1.95, 1.05, 0.22)]:
+			var q := base * Vector2(o.x * x, o.y)
+			obstacles.append(Vector3(q.x, q.y, o.z))
 
 
 # --- Ce que le joueur demande au lieu -------------------------------------------------------------------------------
@@ -210,31 +215,6 @@ func _rideau(r: float, haut: float, bas: float, ecart: float, m: ShaderMaterial)
 	e.mesh = _en_maillage(v, uv, idx)
 	e.material_override = m
 	add_child(e)
-
-
-func _cascade(p: Vector3, largeur: float, hauteur: float, angle: float, m: ShaderMaterial) -> void:
-	for couche in 2:
-		var v := PackedVector3Array()
-		var uv := PackedVector2Array()
-		var idx := PackedInt32Array()
-		var nc := 8
-		var nh := 8
-		for j in nh + 1:
-			var t := float(j) / nh
-			for i in nc + 1:
-				var x := (float(i) / nc - 0.5) * largeur * (1.0 - 0.12 * couche)
-				v.append(Vector3(x, -hauteur * t, 0.35 * couche + 0.9 * sqrt(t) + 0.12 * sin(i * 1.9 + couche * 2.0)))
-				uv.append(Vector2(x + couche * 3.7 + p.x, t))
-		for j in nh:
-			for i in nc:
-				var k := j * (nc + 1) + i
-				idx.append_array([k, k + 1, k + nc + 2, k, k + nc + 2, k + nc + 1])
-		var e := MeshInstance3D.new()
-		e.mesh = _en_maillage(v, uv, idx)
-		e.material_override = m
-		e.position = p
-		e.rotation.y = angle
-		add_child(e)
 
 
 ## Brume lumineuse au pied des chutes : quelques grands halos dans la même matière que les ampoules.

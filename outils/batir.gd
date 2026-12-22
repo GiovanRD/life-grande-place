@@ -2,6 +2,7 @@ extends SceneTree
 ## Atelier : construit tout le décor, calcule son éclairage et l'enregistre dans decor/ (ou decor_lac/).
 ##   outils\tester.ps1 -Script res://outils/batir.gd [-Suite "palais fontaine sol …"]       # la Grande Place
 ##   outils\tester.ps1 -Script res://outils/batir.gd -Suite "lac [statue barque0 …]"        # le Lac au papillon
+##   outils\tester.ps1 -Script res://outils/batir.gd -Suite "casino [bar salle …]"          # le Casino LIFE
 ## À relancer après un changement dans un plan, fabrique.gd ou un des chantiers. Avec des noms de sections, seules
 ## celles-ci sont recalculées (essais rapides) ; sans rien, tout est refait.
 
@@ -15,16 +16,20 @@ func _initialize() -> void:
 func _batir() -> void:
 	var t := Time.get_ticks_msec()
 	var choix := Array(OS.get_cmdline_user_args())
-	var lac := choix.has("lac")
-	if lac:
-		choix.erase("lac")
-		dossier = "res://decor_lac/"
+	var place := true
+	for ou: String in ["lac", "casino"]:
+		if choix.has(ou):
+			choix.erase(ou)
+			dossier = "res://decor_%s/" % ou
+			place = false
 	DirAccess.make_dir_recursive_absolute(dossier)
 	for ancien in DirAccess.get_files_at(dossier):
 		if ancien.ends_with(".res") and (choix.is_empty() or choix.has(ancien.get_slice("-", 0))):
 			DirAccess.remove_absolute(dossier + ancien)
 	var f := Fabrique.new()
-	if lac:
+	if dossier == "res://decor_casino/":
+		ChantierCasino.new().batir(f)
+	elif not place:
 		ChantierLac.new().batir(f)
 	else:
 		ChantierPalais.new().batir(f)
@@ -49,7 +54,7 @@ func _batir() -> void:
 		total += s.v.size()
 		triangles += s.idx.size() / 3
 		print("  %-24s %7d sommets %7d triangles %6d ms" % [cle, s.v.size(), s.idx.size() / 3, Time.get_ticks_msec() - debut])
-	if not lac and (choix.is_empty() or choix.has("sol")):
+	if place and (choix.is_empty() or choix.has("sol")):
 		_sol(f, espace)
 	_lueurs(f)
 	print("eclaire en ", Time.get_ticks_msec() - t, " ms : ", total, " sommets, ", triangles, " triangles")

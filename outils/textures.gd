@@ -14,8 +14,9 @@ const PORTRAITS: Array[String] = ["yuston", "niham", "seigneur", "miss_tea"]
 const CALCULS := {
 	"dalles": [2048, 2048], "marbre": [1024, 1024], "roche": [512, 512], "ciel": [4096, 1024],
 	"ciel_lac": [4096, 1024], "planches": [1024, 1024], "verrieres": [1024, 512],
+	"marbre_noir": [2048, 2048], "damas": [1024, 1024], "voute": [1024, 1024], "onyx": [1024, 512],
 }
-const SANS_RELIEF: Array[String] = ["ciel", "ciel_lac", "verrieres"]
+const SANS_RELIEF: Array[String] = ["ciel", "ciel_lac", "verrieres", "damas", "voute", "onyx"]
 
 
 func _initialize() -> void:
@@ -27,10 +28,11 @@ func _peindre() -> void:
 	var voulues := OS.get_cmdline_user_args()
 	if voulues.is_empty() or "bruit" in voulues:
 		_bruit()
-	for nom: String in DESSINS:
-		if voulues.is_empty() or nom in voulues:
-			var d: Array = DESSINS[nom]
-			var p: Peintre = PeintreLac.new() if nom in PeintreLac.SUJETS else Peintre.new()
+	var dessins := DESSINS.merged(PeintreCasino.DESSINS)
+	for nom: String in dessins:
+		if voulues.is_empty() or nom in voulues or ("casino" in voulues and nom in PeintreCasino.DESSINS):
+			var d: Array = dessins[nom]
+			var p: Peintre = PeintreCasino.new() if nom in PeintreCasino.DESSINS else (PeintreLac.new() if nom in PeintreLac.SUJETS else Peintre.new())
 			p.sujet = nom
 			var im := await _photo(p, Vector2i(d[0], d[1]) * d[2], d[3])
 			im.resize(d[0], d[1], Image.INTERPOLATE_LANCZOS)

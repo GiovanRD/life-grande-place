@@ -161,15 +161,16 @@ func _process(delta: float) -> void:
 		var d := global_position + Vector3.UP - cam.global_position
 		var l := d.length()
 		pres = l < 9.0
+		var loin := l * (1.0 + 0.6 * Lieu.allege) * (lieu.economie if lieu else 1.0)
 		if l > 3.0 and d.dot(-cam.global_basis.z) < 0.45 * l:
 			tous_les = 12
-		elif l * (1.0 + 0.6 * Lieu.allege) > 30.0:
+		elif loin > 30.0:
 			tous_les = 6
-		elif l * (1.0 + 0.6 * Lieu.allege) > 17.0:
+		elif loin > 17.0:
 			tous_les = 3
-		elif l * (1.0 + 0.6 * Lieu.allege) > 8.5:
+		elif loin > 8.5:
 			tous_les = 2
-		_corps.layers = Lieu.COUCHE_DECOR if l < 12.0 else Lieu.COUCHE_SANS_REFLET        # de loin, son reflet ne se voit pas
+		_corps.layers = Lieu.COUCHE_DECOR if l < (lieu.reflet_des_gens if lieu else 12.0) else Lieu.COUCHE_SANS_REFLET        # de loin, son reflet ne se voit pas
 		visible = l < [1000.0, 50.0, 28.0][Lieu.allege]
 	_se_voiler(delta)
 	if occupe > 0.0:

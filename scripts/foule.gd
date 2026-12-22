@@ -17,6 +17,7 @@ const PHRASES := {
 		"Bienvenue chez les LIFE !",
 		"J'attends mes amis près du banc.",
 		"Avez-vous vu le lac, derrière l'arche fleurie ?",
+		"Le Casino LIFE vient d'ouvrir, juste là, sous l'enseigne dorée !",
 		"Quelle élégance !",
 		"Suivez les filets d'or, ils mènent à la fontaine.",
 	],
@@ -29,6 +30,16 @@ const PHRASES := {
 		"Vous dansez ? Le rond de marbre est au bord de l'eau.",
 		"Bienvenue au Lac au papillon !",
 		"Le coucher de soleil ne finit jamais, ici.",
+	],
+	"casino": [
+		"Bienvenue au Casino LIFE ! Ici, on ne joue que des pièces d'or.",
+		"À la roulette, je mise toujours sur le 7.",
+		"La table de poker est au fond, derrière les portes d'or.",
+		"La roue de la fortune m'a donné un papillon, une fois !",
+		"Installez-vous à une table : vos amis peuvent vous rejoindre.",
+		"Ce lustre… on ne s'en lasse pas.",
+		"Plus de pièces ? Les papillons d'or en donnent toujours.",
+		"Au blackjack, je reste à dix-sept. C'est plus sage.",
 	],
 }
 const REPLIQUES := {
@@ -46,12 +57,15 @@ const DUREE_BAL := 110.0                   # secondes de danse avant une révér
 var lieu: Lieu
 var joueur: Node3D                         # celui que les habitants suivent des yeux
 var habitants: Array[Habitant] = []
+var croupiers := {}                        # au casino : jeu -> celui qui tient la table
 
 var _bals: Array[Dictionary] = []          # couples d'habitants : a, b, piste, danse, temps, graine
 
 
 func _ready() -> void:
-	if lieu.id == "lac":
+	if lieu.id == "casino":
+		_peupler_casino()
+	elif lieu.id == "lac":
 		_peupler_lac()
 	else:
 		_peupler_place()
@@ -157,6 +171,41 @@ func _aller_retour() -> PackedVector3Array:
 		var p := PlanLac.PONT_A.lerp(PlanLac.PONT_B, t)
 		c.append(Vector3(p.x, PlanLac.pont(t), p.y - 0.35))
 	return c
+
+
+# --- Le Casino LIFE -----------------------------------------------------------------------------------------------------------------
+
+func _peupler_casino() -> void:
+	# Un croupier par table, en tenue de la maison.
+	var tenue := Color("3a0c1c")
+	var femmes: Array[bool] = [true, false, true, false, false, true]
+	for i in PlanCasino.TABLES.size():
+		var t := PlanCasino.TABLES[i]
+		var q := PlanCasino.autour(t, float(t["croupier"]), 0.36 if t["jeu"] != "roue" else 0.55)
+		croupiers[t["jeu"]] = _debout(Vector3(q.x, 0, q.y), femmes[i], [0, 1, 3, 2, 0, 5][i], q.z, tenue)
+	_debout(Vector3(5.05, 0, 5.9), false, 3, -92.0)              # au bar
+	# Accoudés au comptoir.
+	_assis(11, 0.0, true, 22)
+	_assis(12, 0.0, false, 25)
+	_en_groupe(2)
+	_assis(14, 0.0, true, 31)
+	# Sur le canapé, le second plan du visuel.
+	_assis(0, 0.0, false, 12)
+	_assis(1, 0.0, true, 15)
+	_en_groupe(2)
+	# Devant la cascade, et à une machine à sous.
+	_debout(Vector3(-5.35, 0, -2.35), true, 2, -36.0, ROBES_VISUEL[0])
+	_debout(Vector3(-4.75, 0, -1.70), false, 1, -138.0)
+	_en_groupe(2)
+	var m := PlanCasino.MACHINES[4]
+	var a := deg_to_rad(m.z)
+	_debout(Vector3(m.x + sin(a) * 0.92, 0, m.y + cos(a) * 0.92), true, 4, m.z + 180.0, Color("6a1430"))
+	var tour := PackedVector3Array()
+	for p: Vector2 in [Vector2(1.5, 6.4), Vector2(2.0, 4.6), Vector2(2.2, 2.4), Vector2(2.3, 0.2), Vector2(2.1, -2.0), Vector2(1.4, -4.2), Vector2(0.0, -5.4), Vector2(-1.5, -4.6), Vector2(-2.4, -2.8), Vector2(-2.6, -0.6), Vector2(-2.3, 1.6), Vector2(-1.2, 3.3), Vector2(-0.4, 5.0), Vector2(0.4, 6.4)]:
+		tour.append(Vector3(p.x, 0, p.y))
+	_promenade(tour, true, 6, 0.72, 0.30)
+	tour.reverse()
+	_promenade(tour, false, 14, 0.9, 0.75)
 
 
 # --- Placer quelqu'un ---------------------------------------------------------------------------------------------------------------

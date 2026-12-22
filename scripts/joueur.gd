@@ -33,6 +33,8 @@ var lacet := 0.0
 var tangage := 0.0
 var recul := RECUL
 var assis := false
+var debout := false                # installé sans siège : une table où l'on joue debout, une machine à sous
+var vue := {}                      # à une table du casino : « oeil » et « cible » de la caméra
 
 var _vitesse := Vector2.ZERO
 var _hauteur := 0.0
@@ -51,6 +53,8 @@ var _lache := false                # les touches ont été relâchées depuis le
 var _a_siege := false              # il va s'asseoir : une fois devant, il se tourne puis prend place
 var _siege := Vector3.ZERO
 var _siege_lacet := 0.0
+var _sortie := 0.75                # en se levant : de combien il avance (négatif : il recule, une table est devant lui)
+var _regard := Vector2.ZERO        # à une table, le joueur peut regarder un peu autour
 var _decalage := Vector3.ZERO      # en se levant, le corps rejoint sa place en douceur
 var _raccord := 1.0                # la caméra rejoint sa place derrière le joueur (1 : elle y est)
 var _raccord_de := Transform3D.IDENTITY
@@ -126,6 +130,9 @@ func _tourner_vue(d: Vector2) -> void:
 	if danse:
 		danse.tourner_vue(d)
 		return
+	if a_table():
+		_regard = (_regard - d).clamp(Vector2(-0.8, -0.40), Vector2(0.8, 0.60))
+		return
 	lacet = wrapf(lacet - d.x, -PI, PI)
 	tangage = clampf(tangage - d.y, deg_to_rad(-50), deg_to_rad(38))
 	_repos_souris = 0.0
@@ -142,7 +149,7 @@ func _touches() -> Vector2:
 
 ## Ce que demande le joueur, au clavier ou au manche.
 func commande() -> Vector2:
-	if not libre:
+	if not libre or a_table():
 		return Vector2.ZERO
 	var touches := _touches()
 	return touches if touches != Vector2.ZERO else manche
@@ -153,7 +160,7 @@ func sauter() -> void:
 		if libre:
 			danse_quittee.emit()
 		return
-	if _hauteur <= 0.0 and libre:
+	if _hauteur <= 0.0 and libre and not a_table():
 		se_lever()
 		_chute = ELAN_SAUT
 		_hauteur = 0.001
@@ -162,7 +169,7 @@ func sauter() -> void:
 
 ## Joue une émotion ou une danse.
 func faire(geste: String, duree := 0.0) -> void:
-	if danse:
+	if danse or a_table():
 		return
 	arreter_promenade()
 	se_lever()
@@ -185,11 +192,55 @@ func se_lever() -> void:
 	if assis:
 		assis = false
 		var devant := Vector3(sin(_siege_lacet), 0, cos(_siege_lacet))
-		var q := lieu.pousser(Vector2(position.x, position.z) + Vector2(devant.x, devant.z) * 0.75, TAILLE)
+		var q := lieu.pousser(Vector2(position.x, position.z) + Vector2(devant.x, devant.z) * _sortie, TAILLE)
 		var avant := position
 		position = Vector3(q.x, lieu.sol(q), q.y)
 		_decalage = avant - position
 		perso.geste.arreter()
+		if not vue.is_empty():
+			raccorder(camera.global_transform, 0.9)
+	vue = {}
+	debout = false
+	_sortie = 0.75
+
+
+# --- À une table du casino (voir AuCasino) -------------------------------------------------------------------------------------------
+
+## Installé à une table ou devant une machine : il ne se déplace plus, jusqu'à ce qu'il se lève.
+func a_table() -> bool:
+	return assis and not vue.is_empty()
+
+
+## Il y va, encore debout.
+func en_route() -> bool:
+	return _a_siege
+
+
+## Va s'installer en `p`, tourné vers `angle`. Il arrive par derrière : la table est devant.
+func s_installer(p: Vector3, angle: float, sans_siege: bool, camera_: Dictionary) -> void:
+	se_lever()
+	promener(PackedVector3Array([p - Vector3(sin(angle), 0, cos(angle)) * (0.06 if sans_siege else 0.85)]), "")
+	_siege = p
+	_siege_lacet = angle
+	_a_siege = true
+	debout = sans_siege
+	vue = camera_
+	_sortie = -0.10 if sans_siege else -0.85
+
+
+## Une autre chaise de la même table : la sienne vient d'être prise.
+func changer_de_place(p: Vector3, angle: float, camera_: Dictionary) -> void:
+	_siege = p
+	_siege_lacet = angle
+	vue = camera_
+	lacet = wrapf(angle - PI, -PI, PI)
+	raccorder(camera.global_transform, 0.8)
+
+
+func _vue_de_table() -> Transform3D:
+	var oeil: Vector3 = vue["oeil"]
+	var b := Basis.looking_at((vue["cible"] as Vector3) - oeil)
+	return Transform3D(Basis(Vector3.UP, _regard.x) * b * Basis(Vector3.RIGHT, _regard.y), oeil)
 
 
 ## S'asseoir sur le siège libre le plus proche : il s'en approche, se tourne et prend place. Faux s'il n'y en a pas.
@@ -223,7 +274,15 @@ func _prendre_place() -> void:
 	assis = true
 	_vitesse = Vector2.ZERO
 	_repos_souris = 9.0
-	perso.geste.jouer("assis")
+	if debout:
+		perso.geste.arreter()
+	else:
+		perso.geste.jouer("assis")
+	if not vue.is_empty():
+		lacet = wrapf(_siege_lacet - PI, -PI, PI)
+		tangage = -0.06
+		_regard = Vector2.ZERO
+		raccorder(camera.global_transform, 1.1)
 
 
 # --- Danse à deux (voir Duo) --------------------------------------------------------------------------------------------------------
@@ -233,6 +292,7 @@ func commencer_danse(d: Duo) -> void:
 	se_lever()
 	danse = d
 	_lache = false
+	_cap_reste = 0.0                           # sinon, après la révérence, il finirait de se tourner
 	_vitesse = Vector2.ZERO
 	_hauteur = 0.0
 	_chute = 0.0
@@ -396,7 +456,7 @@ func _process(delta: float) -> void:
 func _suivre_route(delta: float) -> Vector2:
 	var d := Vector2(_route[0].x - position.x, _route[0].z - position.z)
 	_bloque = _bloque + delta if _vitesse.length() < 0.12 else 0.0
-	if _a_siege and _route.size() <= 2 and Vector2(_siege.x - position.x, _siege.z - position.z).length() < 1.15:
+	if _a_siege and _route.size() <= 2 and Vector2(_siege.x - position.x, _siege.z - position.z).length() < (0.30 if debout else 1.15):
 		_route = PackedVector3Array()
 		return Vector2.ZERO
 	if d.length() < 0.55 or _bloque > 2.2:
@@ -439,7 +499,7 @@ func placer_camera(delta := 1.0) -> void:
 			voulu = maxf(recul * (k - 1) / 12.0, 0.7)
 			break
 	_recul_vu = lerpf(_recul_vu, voulu, 1.0 - exp(-delta * (18.0 if voulu < _recul_vu else 5.0)))
-	var t := Transform3D(b, pivot + b * Vector3(EPAULE, 0, _recul_vu))
+	var t := Transform3D(b, pivot + b * Vector3(EPAULE, 0, _recul_vu)) if not a_table() else _vue_de_table()
 	if _raccord < 1.0:
 		_raccord_attente = 0.0 if commande() != Vector2.ZERO else _raccord_attente - delta
 		if _raccord_attente <= 0.0:

@@ -9,12 +9,15 @@ func _initialize() -> void:
 
 func _t() -> void:
 	var a := Array(OS.get_cmdline_user_args())
-	var au_lac := a.has("lac")
+	var ou := "place"
+	for autre: String in ["lac", "casino"]:
+		if a.has(autre):
+			ou = autre
+			a.erase(autre)
 	var peuple := a.has("foule")
-	a.erase("lac")
 	a.erase("foule")
 	var debut := Time.get_ticks_msec()
-	var lieu: Lieu = Lac.new() if au_lac else Place.new()
+	var lieu := Lieu.creer(ou)
 	root.add_child(lieu)
 	print("lieu prêt en ", Time.get_ticks_msec() - debut, " ms")
 	if peuple:
@@ -30,6 +33,7 @@ func _t() -> void:
 			p.position = Vector3(o.x, lieu.sol(Vector2(o.x, o.z)), o.z)
 			p.rotation.y = PI + lieu.lacet if i == 0 else 0.0
 			root.add_child(p)
+	lieu.taille_reflet(256)
 	var cam := Camera3D.new()
 	cam.near = 0.08
 	cam.far = 420.0
@@ -39,7 +43,7 @@ func _t() -> void:
 	var vues := a.slice(1) if a.size() > 1 else ["visuel"]
 	for i in vues.size():
 		if vues[i] == "visuel":
-			if au_lac:
+			if ou != "place":
 				cam.global_transform = lieu.ouverture
 			else:
 				cam.position = Plan.CAMERA_DEPART

@@ -8,9 +8,8 @@ extends SceneTree
 func _initialize() -> void:
 	var a := Array(OS.get_cmdline_user_args())
 	var reference := "visuel"
-	if a[0] == "lac":
-		reference = "lac"
-		a.remove_at(0)
+	if a[0] in ["lac", "casino"]:
+		reference = a.pop_front()
 	var visuel := Image.load_from_file("res://reference/%s.webp" % reference)
 	visuel.convert(Image.FORMAT_RGB8)
 	var paires: Array[Image] = [visuel]

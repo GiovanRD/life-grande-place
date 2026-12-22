@@ -15,6 +15,7 @@ signal decision(oui: bool)                    # réponse à une invitation
 signal danse_arretee                          # bouton « Arrêter de danser », ou invitation retirée
 signal salon(quoi: String, valeur: String)    # ouvrir, wifi, rejoindre, quitter
 signal vers_joueur(quoi: String, id: int)     # aller, danser
+signal propose                                # « Jouer… » : la table ou la machine la plus proche
 
 const LARGE := 1536.0
 const HAUT := 768.0
@@ -43,6 +44,10 @@ var _bulles: Array[Dictionary] = []
 var _question: Cadre                         # invitation reçue
 var _bouton_danse: Button
 var _coins: Array[Control] = []
+var _barre: Cadre                            # où l'on écrit
+var _bouton_propose: Button
+var _texte_propose := ""
+var _joue := false                           # installé à une table du casino
 
 
 func _ready() -> void:
@@ -212,6 +217,7 @@ func _faire_bas() -> void:
 	barre.offset_bottom = 740 - HAUT
 	barre.mouse_filter = Control.MOUSE_FILTER_STOP
 	_zone.add_child(barre)
+	_barre = barre
 	_champ = LineEdit.new()
 	_champ.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_champ.offset_left = 22
@@ -403,7 +409,8 @@ func _process(_delta: float) -> void:
 		if c.visible:
 			var vue := get_viewport().get_visible_rect().size
 			var q := cam.unproject_position(p) - Vector2(c.size.x * 0.5, c.size.y)
-			c.position = q.clamp(Vector2(12, 134), vue - c.size - Vector2(12, 96))
+			# À une table, les bulles restent entre les boutons de gauche et le panneau du jeu.
+			c.position = q.clamp(Vector2(384 if _joue else 12, 134), vue - c.size - Vector2(664 if _joue else 12, 96))
 
 
 # --- Panneaux -----------------------------------------------------------------------------------------------------------------------------
@@ -517,7 +524,9 @@ func _ouvrir_promenades() -> void:
 	var choix := []
 	for nom: String in lieu.promenades:
 		choix.append([nom, nom])
-	choix.append(["> " + lieu.destination, "Aller " + ("au Lac au papillon" if lieu.destination == "lac" else "à la Grande Place")])
+	for ou: String in Lieu.LIEUX:
+		if ou != lieu.id:
+			choix.append(["> " + ou, Lieu.LIEUX[ou]["aller"]])
 	_ouvrir_liste("Promenades", 330 - 29 * (choix.size() - 4), choix, func(q: String) -> void: promenade.emit(q))
 
 
@@ -666,7 +675,7 @@ func _salon_ouvert() -> void:
 	for id: int in autres:
 		var f: Dictionary = reseau.joueurs[id]
 		var meme: bool = f["lieu"] == lieu.id
-		_ecrire(c, Rect2(28, y, 216, 46), "%s%s" % [f["pseudo"], "" if meme else ("  (au lac)" if f["lieu"] == "lac" else "  (sur la place)")], 18)
+		_ecrire(c, Rect2(28, y, 216, 46), "%s%s" % [f["pseudo"], "" if meme else "  (%s)" % Lieu.LIEUX[f["lieu"]]["dans"]], 18)
 		bouton(c, Rect2(250, y, 118, 46), "Rejoindre", func() -> void:
 			fermer()
 			vers_joueur.emit("aller", id), 17)
@@ -721,7 +730,6 @@ func demande_en_cours() -> bool:
 	return is_instance_valid(_question)
 
 
-## Le bouton qui arrête la danse (ou retire l'invitation) ; un texte vide l'enlève.
 ## Pendant une danse, l'écran se dégage : il ne reste que les messages et le bouton pour arrêter.
 func discret(oui: bool) -> void:
 	if oui:
@@ -733,23 +741,64 @@ func discret(oui: bool) -> void:
 		t.tween_callback(func() -> void: c.visible = c.modulate.a > 0.5)
 
 
+## Le bouton qui arrête la danse (ou retire l'invitation) ; un texte vide l'enlève.
 func montrer_arret(texte: String) -> void:
 	if is_instance_valid(_bouton_danse):
 		_bouton_danse.queue_free()
 	_bouton_danse = null
 	if texte == "":
 		return
-	_bouton_danse = bouton(_zone, Rect2(), texte, func() -> void: danse_arretee.emit(), 21)
+	proposer("")
+	_bouton_danse = _bouton_du_milieu(texte, func() -> void: danse_arretee.emit(), 150.0)
+
+
+## Un bouton bien visible, en bas au milieu.
+func _bouton_du_milieu(texte: String, action: Callable, demi: float) -> Button:
+	var b := bouton(_zone, Rect2(), texte, action, 21)
 	for s: String in ["normal", "hover", "pressed"]:
-		(_bouton_danse.get_theme_stylebox(s) as StyleBoxFlat).bg_color = {"normal": Color(0.22, 0.09, 0.28, 0.92), "hover": Color(0.36, 0.16, 0.42, 0.95), "pressed": Color(0.52, 0.26, 0.40, 0.95)}[s]
-	_bouton_danse.anchor_left = 0.5
-	_bouton_danse.anchor_right = 0.5
-	_bouton_danse.anchor_top = 1.0
-	_bouton_danse.anchor_bottom = 1.0
-	_bouton_danse.offset_left = -150
-	_bouton_danse.offset_right = 150
-	_bouton_danse.offset_top = -HAUT + 622
-	_bouton_danse.offset_bottom = -HAUT + 674
+		(b.get_theme_stylebox(s) as StyleBoxFlat).bg_color = {"normal": Color(0.22, 0.09, 0.28, 0.92), "hover": Color(0.36, 0.16, 0.42, 0.95), "pressed": Color(0.52, 0.26, 0.40, 0.95)}[s]
+	b.anchor_left = 0.5
+	b.anchor_right = 0.5
+	b.anchor_top = 1.0
+	b.anchor_bottom = 1.0
+	b.offset_left = -demi
+	b.offset_right = demi
+	b.offset_top = -HAUT + 622
+	b.offset_bottom = -HAUT + 674
+	return b
+
+
+# --- Au casino (voir AuCasino) ----------------------------------------------------------------------------------------------------------
+
+## Propose la table ou la machine la plus proche ; un texte vide retire le bouton.
+func proposer(texte: String) -> void:
+	if is_instance_valid(_bouton_danse):
+		texte = ""
+	if texte == _texte_propose:
+		return
+	_texte_propose = texte
+	if is_instance_valid(_bouton_propose):
+		_bouton_propose.queue_free()
+	_bouton_propose = null
+	if texte != "":
+		_bouton_propose = _bouton_du_milieu(texte, func() -> void: propose.emit(), 205.0)
+
+
+## À une table, il ne reste que les pièces, le menu et les messages : la place est à l'écran du jeu.
+func a_table(oui: bool) -> void:
+	fermer()
+	manche.lacher()
+	for c in _coins:
+		if not c.is_ancestor_of(_pieces):
+			c.visible = not oui
+			c.modulate.a = 1.0
+	_barre.offset_right = (866 if oui else 1084) - LARGE
+	_joue = oui
+
+
+func accueillir(ecran: Control) -> void:
+	_zone.add_child(ecran)
+	_zone.move_child(ecran, 0)
 
 
 func _ouvrir_carte() -> void:

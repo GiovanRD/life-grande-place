@@ -1,10 +1,10 @@
 class_name Jeu
 extends Node3D
-## Chef d'orchestre : charge un lieu (la Grande Place, le Lac au papillon) et ses habitants, ouvre le choix du personnage,
+## Chef d'orchestre : charge un lieu (la Grande Place, le Lac au papillon, le Casino LIFE) et ses habitants, ouvre le choix du personnage,
 ## puis relie le joueur, ses amis du salon, les danses et l'interface. Le profil (personnage, nom, pièces, réglages) est
 ## gardé dans user://profil.cfg.
 ##
-## Options de test : -- --direct (sans l'écran de choix), --lieu lac, --perso niham, --pseudo Nom, --neuf (n'utilise ni
+## Options de test : -- --direct (sans l'écran de choix), --lieu lac ou casino, --perso niham, --pseudo Nom, --neuf (n'utilise ni
 ## n'écrit le profil), --relais adresse.
 
 signal pret
@@ -29,6 +29,8 @@ var reseau: Reseau
 var amis := {}                             # les autres joueurs du salon : numéro -> JoueurDistant
 var carte := Carte.new()
 var ambiance: Ambiance
+var croupier: Croupier                     # les parties du casino, même quand on n'y est pas
+var casino: AuCasino                       # le joueur au casino ; null ailleurs
 var perso := "yuston"
 var pseudo := ""
 var pieces := 2500
@@ -43,6 +45,7 @@ var _duos := {}                            # numéro -> Duo, pour les danses où
 var _numero := 0
 var _invite := 0                           # l'ami à qui l'on tend la main
 var _invite_par := 0                       # l'ami qui nous tend la main
+var _a_garder := 0.0                       # secondes avant d'écrire le profil : les pièces bougent souvent au casino
 
 
 func _ready() -> void:
@@ -58,11 +61,15 @@ func _ready() -> void:
 			pseudo = o[i + 1]
 		elif o[i] == "--lieu" and o[i + 1] in Reseau.LIEUX:
 			ou = o[i + 1]
-	_montrer_voile("La Grande Place s'illumine…" if ou == "place" else "Le Lac au papillon s'illumine…")
+	_montrer_voile(_s_illumine(ou))
 	await _souffler()
 	reseau = Reseau.new()
 	reseau.name = "Reseau"
 	add_child(reseau)
+	croupier = Croupier.new()
+	croupier.reseau = reseau
+	add_child(croupier)
+	croupier.compte.connect(func(n: int, _motif: String, _jeu: String) -> void: gagner(n))
 	joueur = Joueur.new()
 	joueur.autres = amis
 	add_child(joueur)
@@ -88,6 +95,10 @@ func _ready() -> void:
 func _souffler() -> void:
 	await get_tree().process_frame
 	await get_tree().process_frame
+
+
+func _s_illumine(ou: String) -> String:
+	return {"place": "La Grande Place s'illumine…", "lac": "Le Lac au papillon s'illumine…", "casino": "Le Casino LIFE allume ses lustres…"}[ou]
 
 
 func _montrer_voile(texte: String) -> void:
@@ -116,7 +127,7 @@ func _montrer_voile(texte: String) -> void:
 # --- Les lieux ------------------------------------------------------------------------------------------------------------------------
 
 func _batir(ou: String) -> void:
-	lieu = Lac.new() if ou == "lac" else Place.new()
+	lieu = Lieu.creer(ou)
 	add_child(lieu)
 	await _souffler()
 	foule = Foule.new()
@@ -135,9 +146,17 @@ func _batir(ou: String) -> void:
 	carte.foule = foule
 	carte.envol = envol
 	interface.nommer(lieu)
+	ambiance.placer(lieu)
+	if ou == "casino":
+		casino = AuCasino.creer(self)
+		add_child(casino)
 
 
 func _quitter_lieu() -> void:
+	if casino:
+		casino.partir()
+		casino.free()
+		casino = null
 	for d: Duo in _duos.values():
 		d.arreter(0.0)
 	_duos.clear()
@@ -156,6 +175,8 @@ func voyager(ou: String, vue := true) -> void:
 	if _voyage or accueil or ou not in Reseau.LIEUX or ou == lieu.id or joueur.danse:
 		return
 	_voyage = true
+	if casino:
+		casino.quitter()
 	_retirer_invitation()
 	_repondre(false)
 	joueur.libre = false
@@ -163,7 +184,7 @@ func voyager(ou: String, vue := true) -> void:
 	joueur.se_lever()
 	joueur.perso.geste.arreter()
 	interface.fermer()
-	_montrer_voile("Le Lac au papillon s'illumine…" if ou == "lac" else "La Grande Place s'illumine…")
+	_montrer_voile(_s_illumine(ou))
 	var fond: ColorRect = _voile.get_node("Fond")
 	fond.modulate.a = 0.0
 	var t := create_tween()
@@ -210,7 +231,7 @@ func _garder() -> void:
 	var f := ConfigFile.new()
 	f.set_value("joueur", "perso", perso)
 	f.set_value("joueur", "pseudo", pseudo)
-	f.set_value("joueur", "pieces", pieces)
+	f.set_value("joueur", "pieces", clampi(pieces + croupier.du(), 0, 999999))     # ce qui est sur les tables est encore à lui
 	f.set_value("joueur", "papillons", attrapes)
 	f.set_value("reglages", "qualite", qualite)
 	f.set_value("reglages", "son", son)
@@ -221,12 +242,40 @@ func _niveau() -> int:
 	return 56 + attrapes / 10
 
 
+# --- Pièces ------------------------------------------------------------------------------------------------------------------------
+
+## Donne (ou retire) des pièces au joueur.
+func gagner(n: int) -> void:
+	pieces = clampi(pieces + n, 0, 999999)
+	if interface:
+		interface.compter(pieces)
+	_a_garder = 1.5
+
+
+## Ce qu'il peut encore miser : l'hôte n'a peut-être pas fini de compter les dernières mises.
+func disponible() -> int:
+	return pieces - croupier.en_vol
+
+
+## Installé à une table ou devant une machine du casino.
+func au_jeu() -> bool:
+	return casino != null and casino.occupe()
+
+
+## La fenêtre se ferme juste après une partie : les pièces sont quand même gardées.
+func _notification(quoi: int) -> void:
+	if quoi == NOTIFICATION_WM_CLOSE_REQUEST and _a_garder > 0.0:
+		_garder()
+
+
 # --- Choix du personnage --------------------------------------------------------------------------------------------------------------
 
 func _choisir() -> void:
 	_arreter_danse()
 	if joueur.danse:
 		return                                              # on attend la fin de la révérence
+	if casino:
+		casino.quitter()
 	joueur.libre = false
 	joueur.arreter_promenade()
 	joueur.se_lever()
@@ -283,7 +332,8 @@ func _construire_interface() -> void:
 	interface.signaler("Des papillons d'or volettent partout : chacun vaut 50 pièces.")
 	interface.signaler("Invitez un habitant ou un ami à danser : bouton Interactions, ou touche F.")
 	interface.signaler("Jouez à plusieurs : le bouton aux deux silhouettes, en bas à droite.")
-	interface.signaler("Nouveau : le Lac au papillon, par l'arche fleurie ou le bouton Promenades.")
+	interface.signaler("Le Lac au papillon : par l'arche fleurie ou le bouton Promenades.")
+	interface.signaler("Nouveau : le Casino LIFE ! Entrée illuminée sur la Grande Place, ou bouton Promenades. Six tables où jouer à plusieurs, et des machines à sous.")
 	interface.geste_choisi.connect(func(nom: String, duree: float) -> void: _faire(nom, duree))
 	interface.interaction.connect(_interagir)
 	interface.promenade.connect(_partir_en_promenade)
@@ -296,6 +346,9 @@ func _construire_interface() -> void:
 	interface.danse_arretee.connect(_arreter_danse)
 	interface.salon.connect(_salon)
 	interface.vers_joueur.connect(_vers_ami)
+	interface.propose.connect(func() -> void:
+		if casino:
+			casino.jouer())
 	joueur.danse_quittee.connect(_arreter_danse)
 	joueur.promenade_finie.connect(func(nom: String) -> void:
 		if nom != "":
@@ -329,6 +382,8 @@ func _menu(quoi: String) -> void:
 			_garder()
 		"retour":
 			if joueur.danse == null:
+				if casino:
+					casino.quitter()
 				joueur.arreter_promenade()
 				joueur.se_lever()
 				joueur.replacer()
@@ -352,6 +407,8 @@ func _unhandled_key_input(e: InputEvent) -> void:
 	var t := e as InputEventKey
 	if t == null or not t.pressed or t.echo or accueil or _voyage or interface == null or not interface.visible:
 		return
+	if au_jeu() and t.physical_keycode in [KEY_E, KEY_F, KEY_C, KEY_M, KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6]:
+		return
 	match t.physical_keycode:
 		KEY_ENTER, KEY_KP_ENTER: interface.ecrire()
 		KEY_ESCAPE:
@@ -359,6 +416,8 @@ func _unhandled_key_input(e: InputEvent) -> void:
 				interface.fermer()
 			elif joueur.danse or _invite != 0:
 				_arreter_danse()
+			elif au_jeu():
+				casino.quitter()
 			else:
 				interface._ouvrir_menu()
 		KEY_O: _repondre(true)
@@ -367,6 +426,12 @@ func _unhandled_key_input(e: InputEvent) -> void:
 		KEY_F: _interagir("danser")
 		KEY_C: _interagir("asseoir")
 		KEY_J: interface._ouvrir_salon()
+		KEY_G:
+			if casino:
+				casino.jouer()
+		KEY_SPACE:
+			if au_jeu() and is_instance_valid(casino.ecran):
+				casino.ecran.action_principale()
 		KEY_M: interface._ouvrir_carte()
 		KEY_P: _photographier()
 		KEY_F11: _plein_ecran()
@@ -511,7 +576,7 @@ func _retirer_invitation() -> void:
 
 
 func _sur_invitation(de: int) -> void:
-	if not amis.has(de) or joueur.danse or accueil or _voyage:
+	if not amis.has(de) or joueur.danse or accueil or _voyage or au_jeu():
 		reseau.repondre(de, false)
 		return
 	_invite_par = de
@@ -636,7 +701,7 @@ func _relier_reseau() -> void:
 			amis[id].presenter(reseau.joueurs[id])
 			amis[id].ici = lieu != null and amis[id].lieu_id == lieu.id
 			if avant != amis[id].lieu_id:
-				interface.noter(amis[id].pseudo, "part vers " + ("le Lac au papillon" if amis[id].lieu_id == "lac" else "la Grande Place"), Color("9fe8d0")))
+				interface.noter(amis[id].pseudo, "part " + Lieu.LIEUX[amis[id].lieu_id]["vers"], Color("9fe8d0")))
 	reseau.etat.connect(func(id: int, v: PackedFloat32Array) -> void:
 		if amis.has(id):
 			amis[id].recevoir(v))
@@ -668,7 +733,7 @@ func _se_presenter() -> void:
 func _mon_etat() -> PackedFloat32Array:
 	if lieu == null or _voyage or accueil:
 		return PackedFloat32Array()
-	var fait := JoueurDistant.ASSIS if joueur.assis else (JoueurDistant.FAIT_UN_GESTE if joueur.perso.geste.geste != "" else 0)
+	var fait := JoueurDistant.ASSIS if joueur.assis and not joueur.debout else (JoueurDistant.FAIT_UN_GESTE if joueur.perso.geste.geste != "" else 0)
 	var p := joueur.position
 	return PackedFloat32Array([p.x, p.y, p.z, joueur.perso.rotation.y, joueur.vitesse_vue, joueur.hauteur(), fait])
 
@@ -720,6 +785,8 @@ func _vers_ami(quoi: String, id: int) -> void:
 	var a: JoueurDistant = amis.get(id)
 	if a == null or joueur.danse:
 		return
+	if casino:
+		casino.quitter()
 	if a.lieu_id != lieu.id:
 		await voyager(a.lieu_id, false)
 		await get_tree().create_timer(0.5).timeout          # le temps de savoir où il est
@@ -736,7 +803,7 @@ func _vers_ami(quoi: String, id: int) -> void:
 func _papillon_attrape(_ou: Vector3) -> void:
 	if interface == null or not interface.visible:
 		return
-	pieces = mini(pieces + 50, 999999)
+	gagner(50)
 	attrapes += 1
 	interface.compter(pieces)
 	interface.presenter(perso, pseudo, GRADES[perso], _niveau())
@@ -776,13 +843,18 @@ func _process(delta: float) -> void:
 	if envol == null or joueur == null or _voyage:
 		return
 	_t += delta
+	if _a_garder > 0.0:
+		_a_garder -= delta
+		if _a_garder <= 0.0:
+			_garder()
 	joueur.manche = interface.manche.valeur
 	envol.avancer(delta, joueur.position if joueur.libre else Vector3(0, 0, 999))
-	# Sous l'arche fleurie, on passe dans l'autre lieu.
-	var z := lieu.passage
-	if joueur.libre and joueur.danse == null and accueil == null and Vector2(joueur.position.x - z.x, joueur.position.z - z.z).length() < z.w:
-		voyager(lieu.destination)
-		return
+	# Sous l'arche fleurie, ou par les portes d'or, on passe dans un autre lieu.
+	for ou: String in lieu.passages:
+		var z: Vector4 = lieu.passages[ou]
+		if joueur.libre and joueur.danse == null and accueil == null and not au_jeu() and Vector2(joueur.position.x - z.x, joueur.position.z - z.z).length() < z.w:
+			voyager(ou)
+			return
 	# Réglage automatique : si l'image rame plusieurs secondes de suite, on retire des détails. (Baisser la résolution ne
 	# sert à rien ici : c'est le nombre d'objets qui coûte, et l'image intermédiaire double le temps sur un petit PC.)
 	if qualite == 0 and _t > 4.0:

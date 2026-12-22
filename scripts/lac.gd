@@ -19,8 +19,7 @@ func _init() -> void:
 	champ = PlanLac.CAMERA_CHAMP
 	ouverture = Transform3D(Basis.from_euler(Vector3(tangage, 0, 0)), PlanLac.CAMERA_DEPART)
 	a_ouverture = true
-	passage = Vector4(PlanLac.PORTAIL.x, PlanLac.ALLEE_H, PlanLac.PORTAIL.y, 0.8)
-	destination = "place"
+	passages = {"place": Vector4(PlanLac.PORTAIL.x, PlanLac.ALLEE_H, PlanLac.PORTAIL.y, 0.8)}
 	promenades = PlanLac.PROMENADES
 	var h := PlanLac.PISTE_H
 	pistes = [Vector4(PlanLac.PISTE.x + 1.75, h, PlanLac.PISTE.y - 0.3, 1.65), Vector4(PlanLac.PISTE.x - 1.75, h, PlanLac.PISTE.y + 0.4, 1.65)]
