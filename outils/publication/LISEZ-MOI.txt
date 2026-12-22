@@ -19,6 +19,15 @@ Approche-toi d'une table ou d'une machine à sous, puis touche G (ou le bouton �
 - Pour partir : Échap ou « Quitter la table ».
 On n'y joue que les pièces du jeu, jamais d'argent. À sec ? Les papillons d'or valent 50 pièces.
 
+LE THÉÂTRE DES AILES
+Passe la porte aux ailes de vitrail au fond du jardin de la place, en face du casino, ou choisis-le dans le bouton Promenades.
+Monte sur la scène, approche-toi d'un instrument, puis touche G (ou Interactions, « Jouer d'un instrument… »).
+- Huit instruments : tes amis du même salon en prennent chacun un, les habitants jouent les autres.
+- Improviser : touches Q S D F G H J K, et A Z E R pour les accords. Tout sonne juste.
+- Jouer un morceau : choisis un air, puis D F J K quand les notes touchent la ligne.
+- V pour te voir depuis le public. Échap ou « Poser l'instrument » pour partir.
+Tu peux aussi t'asseoir dans les gradins et écouter tes amis. Mets le son !
+
 JOUER ENSEMBLE
 Bouton aux deux silhouettes en bas de l'écran, ou touche J.
 - L'un ouvre un salon et donne son code de 5 caractères ; les autres l'écrivent, puis « Rejoindre ».

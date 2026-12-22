@@ -10,7 +10,7 @@ func _initialize() -> void:
 func _t() -> void:
 	var a := Array(OS.get_cmdline_user_args())
 	var ou := "place"
-	for autre: String in ["lac", "casino"]:
+	for autre: String in ["lac", "casino", "theatre"]:
 		if a.has(autre):
 			ou = autre
 			a.erase(autre)

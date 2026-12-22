@@ -1,12 +1,13 @@
 # LIFE — Grande Place
 
-Le deuxième jeu de LIFE : la Grande Place au coucher du soleil, le Lac au papillon et le Casino LIFE, d'après
-`reference/visuel.webp`, `reference/lac.webp` et `reference/casino.webp`. Il est séparé de `life-jeu` : seuls les
-modèles 3D des membres en viennent.
+Le deuxième jeu de LIFE : la Grande Place au coucher du soleil, le Lac au papillon, le Casino LIFE et le
+Théâtre des Ailes, d'après les quatre visuels du dossier `reference/`. Il est séparé de `life-jeu` : seuls les modèles 3D
+des membres en viennent.
 
 ![En haut le visuel, en bas le jeu](reference/comparaison.jpg)
 ![Le lac : en haut le visuel, en bas le jeu](reference/comparaison_lac.jpg)
 ![Le casino : en haut le visuel, en bas le jeu](reference/comparaison_casino.jpg)
+![Le théâtre : en haut le visuel, en bas le jeu](reference/comparaison_theatre.jpg)
 
 ## Jouer
 
@@ -28,9 +29,15 @@ pour récupérer les images et les modèles).
 | Jouer ensemble | J | bouton aux deux silhouettes |
 | Aller au lac | passer sous l'arche fleurie | Promenades |
 | Aller au casino | passer les portes d'or, au fond du jardin de la place | Promenades |
+| Aller au théâtre | passer la porte aux ailes de vitrail, au fond du jardin de la place, en face du casino | Promenades |
 | Jouer à une table ou à une machine | G quand on est tout près | bouton « Jouer… » |
 | Lancer (bille, dés, roue, rouleaux) | Espace | bouton doré |
 | Quitter la table | Échap | « Quitter la table » |
+| Jouer d'un instrument | G quand on est tout près, sur la scène | Interactions, « Jouer d'un instrument… » |
+| Improviser | Q S D F G H J K, accords A Z E R | toucher les notes |
+| Jouer un morceau | D F J K | toucher les quatre couloirs |
+| Voir la scène depuis le public | V | « Vue du public » |
+| Poser l'instrument | Échap | « Poser l'instrument » |
 
 Le personnage se choisit à l'entrée, et se change dans le menu en haut à droite. La voix n'existe pas encore.
 
@@ -55,14 +62,31 @@ cartes cachées des autres. Si le salon se ferme, chacun reprend ce qu'il avait 
 - `partie*.gd` : une table chez l'hôte. `croupier.gd` : le lien entre les tables, le réseau et le joueur.
 - `table_vivante.gd` : cartes, jetons, bille et dés en 3D. `ecran_jeu.gd` : le panneau où l'on mise.
 
+## Le Théâtre des Ailes
+
+Huit instruments attendent sur la scène : piano, batterie, contrebasse, harpe, guitare, violon, flûte et marimba. Chaque
+ami du salon prend le sien ; les habitants tiennent les autres, et laissent leur place quand on arrive.
+
+- **Improviser** : toutes les notes proposées vont avec l'accord du moment, on ne peut pas jouer faux.
+- **Jouer un morceau** : six airs (traditionnels, anciens, ou écrits pour LIFE), une partie pour chaque instrument, et des
+  notes qui descendent dans quatre couloirs. On gagne quelques pièces à la fin.
+
+Les sons sont calculés par l'atelier (`outils/luthier.gd`) : aucun enregistrement. Pour jouer ensemble malgré le réseau,
+les jeux partagent la même horloge : un morceau commence à la même heure chez tous, et les notes improvisées d'un ami sont
+rejouées un temps plus tard, en mesure.
+
+- `scripts/musique/concert.gd` : qui tient quoi, quel morceau, à quelle heure (l'hôte décide). `orchestre.gd` : ce qu'on entend et ce qu'on voit.
+- `morceaux.gd` : les airs et leurs parties. `instruments.gd` : la place et la caméra de chaque instrument.
+- `jeu_de_notes.gd` et `ecran_concert.gd` : la partie du joueur, et son panneau.
+
 ## Modifier
 
-- `scripts/plan.gd`, `plan_lac.gd`, `plan_casino.gd` : où se trouve chaque chose, sur la place, au lac et au casino.
-- `scripts/lieu.gd` : ce que les lieux ont en commun ; `place.gd`, `lac.gd` et `casino.gd` : le reste.
+- `scripts/plan.gd`, `plan_lac.gd`, `plan_casino.gd`, `plan_theatre.gd` : où se trouve chaque chose, dans chaque lieu.
+- `scripts/lieu.gd` : ce que les lieux ont en commun ; `place.gd`, `lac.gd`, `casino.gd` et `theatre.gd` : le reste.
 - `outils/` : l'atelier. Il peint les images (`textures.gd`) et construit le décor avec sa lumière (`batir.gd`).
-  Après un changement dans le plan ou un chantier : `outils\tester.ps1 -Script res://outils/batir.gd` (`-Suite "lac"` ou `"casino"` pour les autres lieux).
-- `outils/cycle.ps1` : refait ce qu'on demande, photographie, et compare au visuel (`-Lac`, `-Casino`).
-- `outils/essai.gd` : essaie le jeu par parties (`ecrans`, `place`, `lac`, `danse`, `salon`, `amis`, `relais`, et celles du casino, listées en tête du fichier) et compte les défauts.
+  Après un changement dans le plan ou un chantier : `outils\tester.ps1 -Script res://outils/batir.gd` (`-Suite "lac"`, `"casino"` ou `"theatre"` pour les autres lieux).
+- `outils/cycle.ps1` : refait ce qu'on demande, photographie, et compare au visuel (`-Lac`, `-Casino`, `-Theatre`).
+- `outils/essai.gd` : essaie le jeu par parties (`ecrans`, `place`, `lac`, `danse`, `salon`, `amis`, `relais`, et celles du casino et du théâtre, listées en tête du fichier) et compte les défauts.
 - `outils/studio.gd` : photographie un personnage ou un couple seul ; `outils/mains.gd` : mesure la danse (mains, pieds).
 - `outils/publier.ps1` : envoie les changements sur GitHub, qui fabrique la version des testeurs.
 

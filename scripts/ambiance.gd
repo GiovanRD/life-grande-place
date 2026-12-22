@@ -1,6 +1,7 @@
 class_name Ambiance
 extends Node
 ## Les sons du jeu, fabriqués par lui-même : l'eau, une petite valse de boîte à musique et les bruits du casino.
+## (Les instruments du théâtre ont leurs propres sons : voir Sonorites.)
 
 const CADENCE := 22050
 const TEMPS := 0.62                    # durée d'un temps de la valse, en secondes
@@ -10,6 +11,8 @@ const MELODIE: Array[Array] = [[16, null, 19], [12, null, 16], [17, 16, 12], [14
 
 ## Où en est la musique, en temps (les mesures commencent aux multiples de trois) : les danses s'y accordent.
 static var battement := 0.0
+
+var valse := true                      # faux au théâtre : c'est l'orchestre qui donne la mesure (voir Orchestre)
 
 var _musique: AudioStreamPlayer
 var _note: AudioStreamWAV
@@ -54,12 +57,16 @@ func tinter() -> void:
 
 ## Une danse à deux commence : la mesure repart avec elle. `depuis` : secondes écoulées dans la danse.
 func caler(depuis: float) -> void:
+	if not valse:
+		return
 	var t := depuis / TEMPS
 	_temps = ceili(t)
 	_attente = (_temps - t) * TEMPS
 
 
 func _process(delta: float) -> void:
+	if not valse:
+		return
 	_attente -= delta
 	battement = _temps - _attente / TEMPS
 	if _attente > 0.0:
@@ -98,8 +105,9 @@ static func _cloche() -> AudioStreamWAV:
 
 ## Où est l'eau de ce lieu : la fontaine, les jets du lac, la cascade du casino.
 func placer(lieu: Lieu) -> void:
-	_eau_ici.position = Vector3(PlanCasino.CASCADE.x, 1.2, PlanCasino.CASCADE.y) if lieu.id == "casino" else Vector3(0, 1.8, 0)
-	_eau_ici.volume_db = -16.0 if lieu.id == "casino" else -9.0
+	valse = lieu.id != "theatre"
+	_eau_ici.position = {"casino": Vector3(PlanCasino.CASCADE.x, 1.2, PlanCasino.CASCADE.y), "theatre": Vector3(PlanTheatre.CASCADES[0][0], 1.0, PlanTheatre.CASCADES[0][1])}.get(lieu.id, Vector3(0, 1.8, 0))
+	_eau_ici.volume_db = {"casino": -16.0, "theatre": -13.0}.get(lieu.id, -9.0)
 
 
 ## Un bruit de jeu : jeton, carte, tic, de, rouleau, levier, bille ou gain.

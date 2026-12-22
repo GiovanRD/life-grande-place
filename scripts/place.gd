@@ -12,7 +12,8 @@ func _init() -> void:
 	lacet = deg_to_rad(Plan.CAMERA_LACET)
 	tangage = deg_to_rad(Plan.CAMERA_TANGAGE)
 	champ = Plan.CAMERA_CHAMP
-	passages = {"lac": Vector4(Plan.PORTAIL.x, 0, Plan.PORTAIL.y, 0.8), "casino": Vector4(Plan.CASINO.x - 0.29, 0, Plan.CASINO.y - 0.41, 0.9)}
+	passages = {"lac": Vector4(Plan.PORTAIL.x, 0, Plan.PORTAIL.y, 0.8), "casino": Vector4(Plan.CASINO.x - 0.29, 0, Plan.CASINO.y - 0.41, 0.9),
+		"theatre": Vector4(Plan.THEATRE.x + 0.14, 0, Plan.THEATRE.y - 0.21, 0.9)}
 	promenades = Plan.PROMENADES
 	for b in Plan.BANCS:
 		bancs.append(Vector4(b.x, b.y, b.z, 0))
@@ -43,6 +44,12 @@ func _relever_obstacles() -> void:
 	var base := Transform2D(-deg_to_rad(Plan.CASINO.z), Vector2(Plan.CASINO.x, Plan.CASINO.y))
 	for x: float in [-1.0, 1.0]:
 		for o: Vector3 in [Vector3(1.62, 0.0, 0.42), Vector3(1.72, 0.42, 0.40), Vector3(1.22, 1.05, 0.12), Vector3(1.22, 2.05, 0.12), Vector3(1.22, 3.05, 0.12), Vector3(1.95, 1.05, 0.22)]:
+			var q := base * Vector2(o.x * x, o.y)
+			obstacles.append(Vector3(q.x, q.y, o.z))
+	# Celle du théâtre : colonnes et lanternes.
+	base = Transform2D(-deg_to_rad(Plan.THEATRE.z), Vector2(Plan.THEATRE.x, Plan.THEATRE.y))
+	for x: float in [-1.0, 1.0]:
+		for o: Vector3 in [Vector3(1.62, 0.0, 0.50), Vector3(1.60, -0.7, 0.35), Vector3(1.95, 1.25, 0.24)]:
 			var q := base * Vector2(o.x * x, o.y)
 			obstacles.append(Vector3(q.x, q.y, o.z))
 

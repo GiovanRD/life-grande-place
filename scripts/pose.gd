@@ -26,6 +26,7 @@ var coude: Array[Vector3] = [Vector3.DOWN, Vector3.DOWN]          # de quel côt
 var paume: Array[Vector3] = [Vector3.DOWN, Vector3.DOWN]          # vers où regarde la paume…
 var doigts: Array[Vector3] = [Vector3.BACK, Vector3.BACK]         # … et vers où vont les doigts
 var paume_force: Array[float] = [0.0, 0.0]
+var pli: Array[float] = [-1.0, -1.0]                              # doigts pliés, de 0 à 1 (négatif : comme dans l'animation)
 
 
 ## Debout, détendu : le point de départ de toutes les attitudes.
@@ -46,6 +47,7 @@ func debout(ecart := 0.10) -> Pose:
 		main_force[c] = 0.0
 		coude[c] = Vector3(0.6 * s, -0.8, -0.4)
 		paume_force[c] = 0.0
+		pli[c] = -1.0
 	return self
 
 
@@ -67,6 +69,7 @@ func copier(p: Pose) -> Pose:
 		paume[c] = p.paume[c]
 		doigts[c] = p.doigts[c]
 		paume_force[c] = p.paume_force[c]
+		pli[c] = p.pli[c]
 	return self
 
 
@@ -106,6 +109,7 @@ func melanger(q: Pose, f: float, pas := true) -> Pose:
 			doigts[c] = _vers(doigts[c], q.doigts[c], d)
 		main_force[c] = lerpf(main_force[c], q.main_force[c], d)
 		paume_force[c] = lerpf(paume_force[c], q.paume_force[c], d)
+		pli[c] = q.pli[c] if pli[c] < 0.0 or q.pli[c] < 0.0 else lerpf(pli[c], q.pli[c], d)
 	return self
 
 

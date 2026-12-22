@@ -492,7 +492,8 @@ func lumiere(espace: PhysicsDirectSpaceState3D, p: Vector3, n: Vector3, feuille 
 
 
 ## Le maillage prêt à enregistrer. La couleur des sommets contient la racine de (lumière / 4).
-func maillage(cle: String, espace: PhysicsDirectSpaceState3D) -> ArrayMesh:
+## `repere` : ramène l'objet dans son propre repère, une fois éclairé à sa place dans le monde.
+func maillage(cle: String, espace: PhysicsDirectSpaceState3D, repere := Transform3D.IDENTITY) -> ArrayMesh:
 	var s: Surface = surfaces[cle]
 	var couleurs := PackedColorArray()
 	couleurs.resize(s.v.size())
@@ -506,8 +507,9 @@ func maillage(cle: String, espace: PhysicsDirectSpaceState3D) -> ArrayMesh:
 		couleurs[i] = (vus[k] as Color) * sqrt(s.clarte[i])
 	var t := []
 	t.resize(Mesh.ARRAY_MAX)
-	t[Mesh.ARRAY_VERTEX] = s.v
-	t[Mesh.ARRAY_NORMAL] = s.n
+	var chez := repere.affine_inverse()
+	t[Mesh.ARRAY_VERTEX] = chez * s.v
+	t[Mesh.ARRAY_NORMAL] = Transform3D(chez.basis) * s.n
 	t[Mesh.ARRAY_TEX_UV] = s.uv
 	t[Mesh.ARRAY_TEX_UV2] = s.uv2
 	t[Mesh.ARRAY_COLOR] = couleurs

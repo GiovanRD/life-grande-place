@@ -3,8 +3,12 @@ extends SceneTree
 ##   outils\tester.ps1 -Script res://outils/batir.gd [-Suite "palais fontaine sol …"]       # la Grande Place
 ##   outils\tester.ps1 -Script res://outils/batir.gd -Suite "lac [statue barque0 …]"        # le Lac au papillon
 ##   outils\tester.ps1 -Script res://outils/batir.gd -Suite "casino [bar salle …]"          # le Casino LIFE
+##   outils\tester.ps1 -Script res://outils/batir.gd -Suite "theatre [scene jardin …]"    # le Théâtre des Ailes
+##   (ses instruments sont des sections à part, enregistrées dans instruments/ : « theatre i_piano i_objet_violon … »)
 ## À relancer après un changement dans un plan, fabrique.gd ou un des chantiers. Avec des noms de sections, seules
 ## celles-ci sont recalculées (essais rapides) ; sans rien, tout est refait.
+
+const INSTRUMENTS := "res://instruments/"
 
 var dossier := "res://decor/"
 
@@ -17,18 +21,28 @@ func _batir() -> void:
 	var t := Time.get_ticks_msec()
 	var choix := Array(OS.get_cmdline_user_args())
 	var place := true
-	for ou: String in ["lac", "casino"]:
+	for ou: String in ["lac", "casino", "theatre"]:
 		if choix.has(ou):
 			choix.erase(ou)
 			dossier = "res://decor_%s/" % ou
 			place = false
-	DirAccess.make_dir_recursive_absolute(dossier)
-	for ancien in DirAccess.get_files_at(dossier):
-		if ancien.ends_with(".res") and (choix.is_empty() or choix.has(ancien.get_slice("-", 0))):
-			DirAccess.remove_absolute(dossier + ancien)
+	var dossiers: Array[String] = [dossier]
+	if dossier == "res://decor_theatre/":
+		dossiers.append(INSTRUMENTS)
+	for d in dossiers:
+		DirAccess.make_dir_recursive_absolute(d)
+		for ancien in DirAccess.get_files_at(d):
+			if ancien.ends_with(".res") and (choix.is_empty() or choix.has(ancien.get_slice("-", 0))):
+				DirAccess.remove_absolute(d + ancien)
+	var reperes := {}
 	var f := Fabrique.new()
 	if dossier == "res://decor_casino/":
 		ChantierCasino.new().batir(f)
+	elif dossier == "res://decor_theatre/":
+		ChantierTheatre.new().batir(f)
+		var luthier := ChantierInstruments.new()
+		luthier.batir(f)
+		reperes = luthier.poses
 	elif not place:
 		ChantierLac.new().batir(f)
 	else:
@@ -48,8 +62,9 @@ func _batir() -> void:
 		if not choix.is_empty() and not choix.has(cle.get_slice("/", 0)):
 			continue
 		var debut := Time.get_ticks_msec()
-		var m := f.maillage(cle, espace)
-		ResourceSaver.save(m, dossier + cle.replace("/", "-") + ".res", ResourceSaver.FLAG_COMPRESS)
+		var repere: Variant = reperes.get(cle.get_slice("/", 0))
+		var m := f.maillage(cle, espace, repere if repere != null else Transform3D.IDENTITY)
+		ResourceSaver.save(m, (INSTRUMENTS if repere != null else dossier) + cle.replace("/", "-") + ".res", ResourceSaver.FLAG_COMPRESS)
 		var s: Fabrique.Surface = f.surfaces[cle]
 		total += s.v.size()
 		triangles += s.idx.size() / 3

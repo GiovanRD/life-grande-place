@@ -1,10 +1,8 @@
 class_name Lac
-extends Lieu
+extends LieuEnBandes
 ## Le Lac au papillon : assemble le décor construit par outils/batir.gd (dossier decor_lac/), son eau, ses jets
 ## illuminés, ses barques qui se balancent, et dit où l'on peut marcher (PlanLac.bandes).
 
-var _bandes: Array[Dictionary] = []
-var _routes := AStar3D.new()
 var _barques: Array[Node3D] = []
 var _t := 0.0
 
@@ -83,57 +81,6 @@ func _relever_obstacles() -> void:
 
 # --- Où l'on marche ----------------------------------------------------------------------------------------------------------
 
-func sol(p: Vector2) -> float:
-	var haut := -INF
-	var mieux := INF
-	var pres := PlanLac.ALLEE_H
-	for b in _bandes:
-		var c := _sur(b, p)
-		var d := Vector2(c.x, c.z).distance_to(p) - float(b["demi"])
-		if d <= 0.02:
-			haut = maxf(haut, c.y)
-		elif d < mieux:
-			mieux = d
-			pres = c.y
-	return haut if haut > -100.0 else pres
-
-
-## Le point d'une bande le plus proche de `p` (x, z), avec sa hauteur.
-static func _sur(b: Dictionary, p: Vector2) -> Vector3:
-	var pts: PackedVector3Array = b["points"]
-	if pts.size() == 1:
-		return pts[0]
-	var r := pts[0]
-	var mieux := INF
-	for i in pts.size() - 1:
-		var u := Vector2(pts[i].x, pts[i].z)
-		var v := Vector2(pts[i + 1].x, pts[i + 1].z)
-		var l := v - u
-		var t := clampf((p - u).dot(l) / maxf(l.length_squared(), 0.0001), 0.0, 1.0)
-		var d := (u + l * t).distance_squared_to(p)
-		if d < mieux:
-			mieux = d
-			r = pts[i].lerp(pts[i + 1], t)
-	return r
-
-
-func borner(p: Vector2, marge := 1.0) -> Vector2:
-	var serre := marge - 1.0             # au-delà de 1, on demande de rester plus loin du bord
-	var mieux := INF
-	var r := p
-	for b in _bandes:
-		var c := _sur(b, p)
-		var q := Vector2(c.x, c.z)
-		var demi := maxf(float(b["demi"]) - serre, 0.05)
-		var d := q.distance_to(p)
-		if d <= demi:
-			return p
-		if d - demi < mieux:
-			mieux = d - demi
-			r = q + (p - q) / d * demi
-	return r
-
-
 func gene(p: Vector3) -> bool:
 	var q := Vector2(p.x, p.z)
 	var a := atan2(q.x, q.y)
@@ -145,10 +92,6 @@ func gene(p: Vector3) -> bool:
 		if d < v.z and p.y < PlanLac.PAVILLON_H + 0.75:
 			return true
 	return p.y < maxf(PlanLac.terrain(a, e), 0.0) + 0.35
-
-
-func atteignable(p: Vector2) -> bool:
-	return borner(p).distance_to(p) < 0.6
 
 
 func un_coin(alea: RandomNumberGenerator) -> Vector3:
@@ -163,49 +106,21 @@ func un_coin(alea: RandomNumberGenerator) -> Vector3:
 	return Vector3(12.0, 1.4, 40.0)
 
 
-## Un point tous les mètres sur chaque bande ; ceux de deux bandes qui se touchent sont reliés.
-func _tracer_routes() -> void:
-	var bande_de: Array[int] = []
-	for n in _bandes.size():
-		var pts: PackedVector3Array = _bandes[n]["points"]
-		if pts.size() == 1 and _bandes[n]["nom"] == "pavillon":       # on tourne autour de la table
-			var c := pts[0]
-			pts = PackedVector3Array()
-			var v := PlanLac.PAVILLONS[0]
-			for q in PlanLac.PAVILLONS:
-				if Vector2(q.x, q.y).distance_to(Vector2(c.x, c.z)) < 0.1:
-					v = q
-			var face := deg_to_rad(v.w)
-			for a: float in [180.0, 120.0, 60.0, 0.0]:
-				pts.append(c + Vector3(sin(face + deg_to_rad(a)), 0, cos(face + deg_to_rad(a))) * 1.35)
-			pts.append(c + Vector3(sin(face), 0, cos(face)) * (v.z - 0.4))
-		var avant := -1
-		for i in pts.size():
-			var pas := 1 if i == pts.size() - 1 else maxi(ceili(pts[i].distance_to(pts[i + 1])), 1)
-			for k in pas:
-				var p := pts[i] if i == pts.size() - 1 else pts[i].lerp(pts[i + 1], float(k) / pas)
-				var id_ := _routes.get_point_count()
-				_routes.add_point(id_, p)
-				bande_de.append(n)
-				if avant >= 0:
-					_routes.connect_points(avant, id_)
-				avant = id_
-	for i in _routes.get_point_count():
-		for j in range(i + 1, _routes.get_point_count()):
-			if bande_de[i] != bande_de[j] and _routes.get_point_position(i).distance_to(_routes.get_point_position(j)) < 1.7:
-				_routes.connect_points(i, j)
-
-
-func itineraire(a: Vector3, b: Vector3) -> PackedVector3Array:
-	var direct := Vector2(a.x, a.z).distance_to(Vector2(b.x, b.z))
-	if direct < 1.6:
-		return PackedVector3Array([b])
-	var r := _routes.get_point_path(_routes.get_closest_point(a), _routes.get_closest_point(b))
-	if r.size() > 1 and r[0].distance_to(r[1]) > a.distance_to(r[1]) * 0.7:
-		r.remove_at(0)
-	var q := borner(Vector2(b.x, b.z))
-	r.append(Vector3(q.x, sol(q), q.y))
-	return r
+## Dans un pavillon, on tourne autour de la table.
+func _route_de(b: Dictionary) -> PackedVector3Array:
+	if b["nom"] != "pavillon":
+		return b["points"]
+	var c: Vector3 = b["points"][0]
+	var pts := PackedVector3Array()
+	var v := PlanLac.PAVILLONS[0]
+	for q in PlanLac.PAVILLONS:
+		if Vector2(q.x, q.y).distance_to(Vector2(c.x, c.z)) < 0.1:
+			v = q
+	var face := deg_to_rad(v.w)
+	for a: float in [180.0, 120.0, 60.0, 0.0]:
+		pts.append(c + Vector3(sin(face + deg_to_rad(a)), 0, cos(face + deg_to_rad(a))) * 1.35)
+	pts.append(c + Vector3(sin(face), 0, cos(face)) * (v.z - 0.4))
+	return pts
 
 
 # --- Décor ----------------------------------------------------------------------------------------------------------------------
@@ -291,39 +206,11 @@ func _creer(nom: String) -> ShaderMaterial:
 # --- Jets d'eau ---------------------------------------------------------------------------------------------------------------------
 
 func _faire_jets() -> void:
-	var v := PackedVector3Array()
-	var n := PackedVector3Array()
-	var uv := PackedVector2Array()
-	var uv2 := PackedVector2Array()
-	var c := PackedColorArray()
-	var idx := PackedInt32Array()
-	var ruban := func(points: PackedVector3Array, l0: float, l1: float, force: float) -> void:
-		var h := fmod(v.size() * 0.137, 1.0)
-		var debut := v.size()
-		var nb := points.size()
-		for i in nb:
-			var t := float(i) / (nb - 1)
-			var axe := (points[mini(i + 1, nb - 1)] - points[maxi(i - 1, 0)]).normalized()
-			for k in 2:
-				v.append(points[i])
-				n.append(axe)
-				uv.append(Vector2(k, t))
-				uv2.append(Vector2(lerpf(l0, l1, t), h))
-				c.append(Color(force, 0, 0))
-			if i > 0:
-				var o := debut + i * 2
-				idx.append_array([o - 2, o - 1, o + 1, o - 2, o + 1, o])
-	var droit := func(p: Vector3, h: float, force: float) -> void:
-		var pts := PackedVector3Array()
-		for i in 9:
-			pts.append(p + Vector3(0, h * i / 8.0, 0))
-		ruban.call(pts, 0.50, 0.16, 1.0 * force)
-		ruban.call(pts, 1.75, 0.14, 0.55 * force)
-		ruban.call(pts, 1.15, 0.12, 0.55 * force)
+	var r: Array[Array] = []
 	for s: float in [-1.0, 1.0]:
-		droit.call(Vector3(8.6 * s, 0.0, -5.0), 9.9, 1.0)
-		droit.call(Vector3(10.5 * s, 0.0, 0.6), 7.2, 1.0)
-		droit.call(Vector3(6.4 * s, 0.0, -8.2), 7.0, 0.6)
+		r.append_array(jet_droit(Vector3(8.6 * s, 0.0, -5.0), 9.9, 1.0))
+		r.append_array(jet_droit(Vector3(10.5 * s, 0.0, 0.6), 7.2, 1.0))
+		r.append_array(jet_droit(Vector3(6.4 * s, 0.0, -8.2), 7.0, 0.6))
 		for k in 9:            # gerbes en arc, de l'îlot vers le large
 			var a := deg_to_rad(lerpf(38.0, 142.0, k / 8.0))
 			var d := Vector3(sin(a) * s, 0, cos(a))
@@ -333,20 +220,15 @@ func _faire_jets() -> void:
 			for i in 15:
 				var t := i / 14.0
 				pts.append(de.lerp(vers, t) + Vector3(0, (3.5 + 0.5 * cos(k * 1.7)) * 4.0 * t * (1.0 - t), 0))
-			ruban.call(pts, 0.14, 0.42, 1.0)
+			r.append([pts, 0.14, 0.42, Color(1, 0, 0)])
 	for k in 13:               # rideau de jets sous le corps du papillon
 		var a := TAU * k / 13.0
 		var pts := PackedVector3Array()
 		var h := 3.4 + 0.8 * sin(k * 2.3)
 		for i in 7:
 			pts.append(Vector3(sin(a) * (1.9 + 0.3 * i / 6.0), 1.75 + h * i / 6.0, cos(a) * (1.9 + 0.3 * i / 6.0)))
-		ruban.call(pts, 0.26, 0.09, 0.85)
-	var e := MeshInstance3D.new()
-	e.name = "Jets"
-	e.mesh = _en_maillage(v, uv, idx, uv2, c, n)
-	e.material_override = _shader("jet", {"bruit": _bruit, "force": 0.78})
-	e.custom_aabb = AABB(Vector3(-16, -1, -16), Vector3(32, 13, 32))
-	add_child(e)
+		r.append([pts, 0.26, 0.09, Color(0.85, 0, 0)])
+	_faire_rubans(r, _shader("jet", {"bruit": _bruit, "force": 0.78}), AABB(Vector3(-16, -1, -16), Vector3(32, 13, 32))).name = "Jets"
 
 
 func _faire_lumieres() -> void:

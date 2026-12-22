@@ -7,7 +7,9 @@ extends SceneTree
 ##   … relais : la même chose, par le vrai relais d'Internet
 ##   … amis : danser avec un habitant devant un ami, partir en pleine danse, passer sous l'arche
 ##   … casino : y entrer par la place, un tour de blackjack
+##   … porte : aller au théâtre à pied, y danser en mesure, y choisir un instrument de loin
 ##   avec --lieu casino en plus : tirages (roulette, roue), tirages2 (baccara, dés), poker, machine, casino2 et poker2 (à deux)
+##   avec --lieu theatre en plus : theatre (le lieu, l'orchestre), concert (jouer seul), concert2 (à deux)
 
 var _jeu: Jeu
 var _dossier := ""
@@ -38,6 +40,10 @@ func _t() -> void:
 		"tirages2": await _tirages(["baccara", "des"])
 		"poker": await _poker()
 		"machine": await _machine()
+		"theatre": await _theatre()
+		"porte": await _porte()
+		"concert": await _concert()
+		"concert2": await _concert_a_deux()
 	print("---- ", _n, " vérifications, ", _fautes, " défaut(s)")
 	quit(0 if _fautes == 0 else 1)
 
@@ -736,3 +742,266 @@ func _casino_a_deux(poker: bool) -> void:
 	b.casino.quitter()
 	await _attendre(0.8)
 	_verifier((ea.call()["places"] as Array).filter(func(p: Dictionary) -> bool: return not p.is_empty()).size() == 1, "pas de joueur fantôme à la table")
+
+
+# --- Le Théâtre des Ailes -----------------------------------------------------------------------------------------------------------------
+
+## Le son le plus fort sorti de la scène pendant `duree` secondes, en décibels.
+func _ecouter(duree: float) -> float:
+	var bus := AudioServer.get_bus_index(Voix.BUS)
+	var fort := -200.0
+	var fin := Time.get_ticks_msec() + duree * 1000.0
+	while Time.get_ticks_msec() < fin:
+		await process_frame
+		fort = maxf(fort, maxf(AudioServer.get_bus_peak_volume_left_db(bus, 0), AudioServer.get_bus_peak_volume_right_db(bus, 0)))
+	return fort
+
+
+func _theatre() -> void:
+	await _lancer(true)
+	await _attendre(1.3)
+	_jeu.interface.visible = false
+	await _photo("theatre_ouverture")
+	_jeu.interface.visible = true
+	await _poids("théâtre, vue du visuel")
+	_verifier(_jeu.foule.musiciens.size() == 8 and _jeu.foule.musiciens.values().all(func(h: Habitant) -> bool: return h.geste.mene()), "huit musiciens jouent")
+	_verifier(await _ecouter(2.5) > -40.0, "on entend l'orchestre")
+	await _attendre(1.6)
+	await _photo("theatre_joueur")
+	var j := _jeu.joueur
+	_verifier(j.ecart_de_dos() < 0.1 and j.camera.global_position.distance_to(j.position) < 3.2, "la caméra vient se placer derrière le joueur")
+	_jeu.interface._ouvrir_carte()
+	await _images(9)
+	await _photo("theatre_carte")
+	_jeu.interface.fermer()
+	var ici := _jeu.lieu as Theatre
+	var pire := 0.0
+	for nom: String in ici.promenades:
+		var de := ici.depart
+		for p: Vector3 in ici.promenades[nom]:
+			var r := ici.itineraire(de, p)
+			var bout := r[r.size() - 1]
+			_verifier(r.size() > 0 and Vector2(bout.x - p.x, bout.z - p.z).length() < 1.5, "%s : un chemin existe (%d points)" % [nom, r.size()])
+			for i in r.size() - 1:
+				for k in 5:
+					var q := r[i].lerp(r[i + 1], k / 5.0)
+					pire = maxf(pire, ici.borner(Vector2(q.x, q.z)).distance_to(Vector2(q.x, q.z)))
+			de = p
+	_verifier(pire < 0.9, "les chemins restent sur le sol (écart le plus grand : %.2f m)" % pire)
+	j.promener(PackedVector3Array(ici.promenades["Monter sur la scène"]), "")
+	var ecart := await _pire_ecart(5.0)
+	_verifier(ecart < deg_to_rad(66.0), "toujours de dos en montant sur scène (%d°)" % rad_to_deg(ecart))
+	await _jusqua(func() -> bool: return not j.en_promenade(), 9.0)
+	_verifier(absf(j.position.y - PlanTheatre.SCENE_H) < 0.05, "on arrive sur la scène")
+	await _photo("theatre_scene")
+	await _poids("sur la scène")
+	# S'asseoir dans les gradins, applaudir.
+	var s := ici.bancs[_jeu.foule._siege(1, -60.0)]
+	j.position = Vector3(s.x, s.w, s.y) + Basis(Vector3.UP, deg_to_rad(s.z)) * Vector3(0, 0, 0.5)
+	await _images(3)
+	_verifier(j.s_asseoir() and await _jusqua(func() -> bool: return j.assis, 8.0), "on s'assoit dans les gradins")
+	_jeu.scene.orchestre.applaudir(4.0)
+	await _attendre(1.8)
+	await _photo("theatre_assis")
+	j.set_process(false)
+	_jeu.interface.visible = false
+	for k: Array in [["public", Vector3(-4.0, 1.9, 2.0), Vector3(-6.6, 0.8, 5.6)], ["orchestre", PlanTheatre.en_scene(Vector3(-1.0, 2.3, 5.2)), PlanTheatre.en_scene(Vector3(0.0, 1.9, -0.8))]]:
+		j.camera.look_at_from_position(k[1], k[2])
+		await _attendre(0.7)
+		await _photo("theatre_" + k[0])
+
+
+## Un musicien parfait : appuie dans le bon couloir à l'heure, pendant `duree` secondes.
+func _jouer_juste(jeux: Array, duree: float) -> void:
+	var fin := Time.get_ticks_msec() + duree * 1000.0
+	while Time.get_ticks_msec() < fin:
+		for g: Jeu in jeux:
+			var o := g.scene.orchestre
+			var p := o.partition
+			if p == null or not is_instance_valid(g.scene.ecran):
+				continue
+			for k in p.cibles.size():
+				if p.etats[k] == JeuDeNotes.ATTEND and absf(p.heure(k) - o.heure()) < 0.03:
+					g.scene.ecran._clavier._enfoncer("essai", p.partie[p.cibles[k]]["l"])
+					g.scene.ecran._clavier._relever("essai")
+		await process_frame
+
+
+func _prendre(g: Jeu, i: int) -> bool:
+	g.joueur.position = Instruments.sur_scene(Vector3((Instruments.TOUS[i]["chemin"][0] as Vector2).x, (Instruments.TOUS[i]["chemin"][0] as Vector2).y, 0)).origin
+	await _images(2)
+	g.scene.aller_a(i)
+	return await _jusqua(func() -> bool: return g.scene.installe, 9.0)
+
+
+func _concert() -> void:
+	await _lancer(true)
+	var j := _jeu.joueur
+	var c := _jeu.concert
+	var t := Instruments.pose(Instruments.PIANO)
+	j.position = t.origin + t.basis * Vector3(0.9, 0, -0.6)
+	await _attendre(0.5)
+	_verifier(_jeu.interface._texte_propose.begins_with("Jouer du piano"), "près du piano, on propose d'en jouer : « %s »" % _jeu.interface._texte_propose)
+	var h: Habitant = _jeu.foule.musiciens[Instruments.PIANO]
+	_verifier(await _prendre(_jeu, Instruments.PIANO), "on s'installe au piano")
+	_verifier(c.mon_instrument() == Instruments.PIANO and c.etat["mode"] == Concert.IMPROVISATION, "le piano est à nous, l'improvisation commence")
+	_verifier(await _jusqua(func() -> bool: return h.chez_lui(), 6.0), "le pianiste s'écarte")
+	_verifier(j.position.distance_to(t.origin) < 0.12 and j.perso.geste.mene(), "le joueur est au clavier (%.2f m)" % j.position.distance_to(t.origin))
+	var e: EcranConcert = _jeu.scene.ecran
+	await _attendre(1.0)
+	await _photo("concert_impro")
+	await _poids("improvisation")
+	e._clavier._enfoncer("essai", 0)
+	e._clavier._enfoncer("essai2", 7)
+	_verifier(await _ecouter(0.4) > -34.0, "le piano sonne")
+	await _photo("concert_touches")
+	e._clavier.tout_lacher()
+	c.demander("accomp", [0])
+	await _attendre(1.6)
+	_verifier(await _ecouter(0.8) < -30.0, "sans accompagnement, la scène se tait")
+	e._montrer_aide()
+	await _images(4)
+	await _photo("concert_regles")
+	e._montrer_aide()
+	# Un morceau.
+	var avant := _jeu.pieces - _jeu.attrapes * 50
+	c.demander("lancer", [0])
+	await _attendre(1.2)
+	await _photo("concert_depart")
+	_verifier(_jeu.scene.orchestre.partition != null and _jeu.scene.orchestre.partition.total > 30, "la partie de piano est prête (%d notes)" % _jeu.scene.orchestre.partition.total)
+	await _jouer_juste([_jeu], 11.0)
+	var p := _jeu.scene.orchestre.partition
+	_verifier(p.parfaits >= 3 and p.rates == 0, "toutes les notes sont justes : %d parfaites, %d bien, %d manquées, %d points" % [p.parfaits, p.biens, p.rates, p.points])
+	await _photo("concert_morceau")
+	await _poids("pendant un morceau")
+	# On saute vers la fin : il ne reste que dix secondes.
+	c.etat["depart"] = Concert.en_mesure(_jeu.reseau.heure() - Morceaux.longueur(0) * Ambiance.TEMPS + 10.0)
+	c.change.emit()
+	await _jouer_juste([_jeu], 11.6)
+	_verifier(is_instance_valid(e._resultat), "les résultats s'affichent")
+	_verifier(_jeu.pieces - _jeu.attrapes * 50 > avant, "des pièces sont gagnées : + %d" % (_jeu.pieces - _jeu.attrapes * 50 - avant))
+	await _attendre(0.3)
+	await _photo("concert_resultat")
+	_verifier(await _jusqua(func() -> bool: return c.etat["mode"] == Concert.IMPROVISATION, 6.0), "après le morceau, on improvise de nouveau")
+	e._fermer_resultat()
+	_jeu.scene.changer_de_vue()
+	await _attendre(1.7)
+	await _photo("concert_vue_public")
+	_jeu.scene.quitter()
+	_verifier(c.etat["mode"] == Concert.PROGRAMME and c.mon_instrument() < 0, "l'instrument est rendu")
+	_verifier(await _jusqua(func() -> bool: return h.chez_lui() and h.geste.mene(), 9.0), "le pianiste reprend sa place")
+	_verifier(await _jusqua(func() -> bool: return not c.en_cours(_jeu.reseau.heure()).is_empty(), 9.0), "l'orchestre reprend son programme")
+	var m := _jeu.interface.manche
+	m.valeur = Vector2(0, -1)
+	var la := j.position
+	await _attendre(0.9)
+	m.valeur = Vector2.ZERO
+	_verifier(j.position.distance_to(la) > 0.4, "on peut repartir (%.2f m)" % j.position.distance_to(la))
+
+
+func _concert_a_deux() -> void:
+	var jeux := await _deux_jeux()
+	var a := jeux[0]
+	var b := jeux[1]
+	a.reseau.ouvrir(false)
+	await _jusqua(func() -> bool: return a.reseau.en_salon())
+	b.reseau.rejoindre("127.0.0.1")
+	_verifier(await _jusqua(func() -> bool: return b.reseau.en_salon() and a.amis.size() == 1), "deux amis dans le même salon")
+	await _attendre(1.2)
+	_verifier(b.concert.etat == a.concert.etat, "ils entendent le même programme")
+	var recu := [0, 0.0]
+	a.concert.notes.connect(func(_de: int, i: int, liste: Array) -> void:
+		recu[0] += liste.size() / 3
+		recu[1] = a.reseau.heure() - float(liste[0]) if i == Instruments.VIOLON else 99.0)
+	a.joueur.position = Instruments.sur_scene(Vector3(-1.5, 0.35, 0)).origin
+	b.joueur.position = Instruments.sur_scene(Vector3(-0.3, 0.6, 0)).origin
+	await _attendre(0.4)
+	a.scene.aller_a(Instruments.PIANO)
+	b.scene.aller_a(Instruments.VIOLON)
+	_verifier(await _jusqua(func() -> bool: return a.scene.installe and b.scene.installe, 9.0), "l'un s'installe au piano, l'autre prend le violon")
+	_verifier(a.concert.etat["places"] == b.concert.etat["places"] and a.concert.musiciens() == 2, "chacun a son instrument : %s" % [b.concert.etat["places"]])
+	b.concert.demander("prendre", [Instruments.PIANO])
+	await _attendre(0.5)
+	_verifier(a.concert.etat["places"][Instruments.PIANO] == 1, "le piano reste à celui qui l'a")
+	if not b.scene.installe:                                     # refusé : il a reposé son violon, il le reprend
+		await _attendre(0.6)
+		b.scene.aller_a(Instruments.VIOLON)
+		await _jusqua(func() -> bool: return b.scene.installe, 9.0)
+	await _attendre(1.0)
+	for k in 6:
+		b.scene.ecran._clavier._enfoncer("essai", 4 + k)
+		await _attendre(0.16)
+	b.scene.ecran._clavier.tout_lacher()
+	await _photo("concert2_impro", _vues[0])
+	await _attendre(0.6)
+	_verifier(recu[0] >= 11, "l'hôte entend les notes du violon : %d reçues, en %d ms" % [recu[0], roundi(recu[1] * 1000.0)])
+	_verifier(recu[1] < Ambiance.TEMPS - 0.1, "elles arrivent à temps pour tomber en mesure")
+	_verifier((a.amis.values()[0] as JoueurDistant).perso.geste.mene(), "l'hôte voit son ami tenir le violon")
+	b.concert.demander("lancer", [1])
+	_verifier(await _jusqua(func() -> bool: return a.scene.orchestre.partition != null and b.scene.orchestre.partition != null, 3.0), "le morceau de l'invité commence chez les deux")
+	# Chaque jeu ne lit son courrier qu'une fois par image. Ici les deux partagent la même : tout le trajet est à l'aller, et l'horloge
+	# de l'invité se trompe de la moitié de la réponse la plus rapide. C'est le pire cas ; par le relais (voir « relais »), 1 ms environ.
+	var trajet: float = b.reseau._mesures.reduce(func(m: float, v: Vector2) -> float: return minf(m, v.x), 9.0)
+	var ecart := absf(a.reseau.heure() - b.reseau.heure())
+	_verifier(absf(a.scene.orchestre.partition.depart - b.scene.orchestre.partition.depart) < 0.001 and ecart < minf(trajet * 0.5 + 0.003, 0.03),
+		"au même moment (horloges : %.1f ms d'écart, réponse la plus rapide en %.1f ms)" % [ecart * 1000.0, trajet * 1000.0])
+	await _jouer_juste([a, b], 12.0)
+	await _photo("concert2_hote", _vues[0])
+	await _photo("concert2_invite", _vues[1])
+	_verifier(a.concert.bilans.size() == 2 and b.concert.bilans.size() == 2, "chacun voit les points de l'autre : %s" % [a.concert.bilans])
+	a.scene.quitter()
+	_verifier(await _jusqua(func() -> bool: return b.concert.musiciens() == 1, 2.0) and b.concert.etat["mode"] == Concert.MORCEAU and b.scene.installe, "l'hôte pose le piano, le morceau continue pour l'autre")
+	var pianiste: Habitant = b.foule.musiciens[Instruments.PIANO]
+	_verifier(await _jusqua(func() -> bool: return pianiste.geste.mene(), 9.0), "le pianiste reprend la suite chez l'invité aussi")
+	b.voyager("place", false)
+	_verifier(await _jusqua(func() -> bool: return b.lieu != null and b.lieu.id == "place" and not b._voyage, 20.0), "l'invité repart vers la place")
+	await _attendre(0.6)
+	_verifier(a.concert.musiciens() == 0 and a.concert.etat["mode"] == Concert.PROGRAMME, "son violon est rendu, l'orchestre reprend")
+
+
+func _porte() -> void:
+	await _lancer(true)
+	var j := _jeu.joueur
+	var p := Plan.THEATRE
+	j.position = Vector3(p.x, 0, p.y) + Basis(Vector3.UP, deg_to_rad(p.z)) * Vector3(0.3, 0, 4.2)
+	j.lacet = deg_to_rad(p.z)
+	j.perso.rotation.y = j.lacet + PI
+	await _attendre(0.8)
+	await _photo("porte_place")
+	_jeu.interface.manche.valeur = Vector2(0, 0.8)
+	_verifier(await _jusqua(func() -> bool: return _jeu._voyage, 5.0), "on entre par la porte aux ailes de vitrail")
+	_jeu.interface.manche.valeur = Vector2.ZERO
+	_verifier(await _jusqua(func() -> bool: return _jeu.lieu != null and _jeu.lieu.id == "theatre" and not _jeu._voyage, 20.0), "on arrive au théâtre")
+	await _attendre(4.6)
+	_verifier(j.ecart_de_dos() < 0.1, "de dos, dans l'allée")
+	_jeu.interface._ouvrir_interactions()
+	await _images(9)
+	await _photo("porte_interactions")
+	_jeu.interface.fermer()
+	await _images(2)
+	_jeu.interface._ouvrir_instruments()
+	await _images(9)
+	await _photo("porte_instruments")
+	_jeu.interface.fermer()
+	# Danser avec quelqu'un du cercle, en mesure avec l'orchestre.
+	var h: Habitant = null
+	for q in _jeu.foule.habitants:
+		if q.position.distance_to(Vector3(-4.75, 0, 22.9)) < 1.2 and q.vie == Habitant.Vie.DEBOUT:
+			h = q
+	j.position = h.position + Vector3(1.0, 0, -1.0)
+	await _images(3)
+	_jeu._inviter_habitant(h)
+	_verifier(await _jusqua(func() -> bool: return j.danse != null and j.danse.temps > 0.5, 12.0), "on danse dans l'allée")
+	if j.danse:
+		var ecart := absf(wrapf(_jeu.reseau.heure() - j.danse.temps, -Ambiance.TEMPS * 0.5, Ambiance.TEMPS * 0.5))
+		_verifier(ecart < 0.07, "les pas tombent sur les temps de l'orchestre (%d ms)" % roundi(ecart * 1000.0))
+		await _attendre(1.0)
+		await _photo("porte_danse")
+		_jeu._arreter_danse()
+		await _jusqua(func() -> bool: return j.danse == null, 6.0)
+	await _attendre(0.5)
+	_jeu._interagir("instrument %d" % Instruments.FLUTE)
+	_verifier(await _jusqua(func() -> bool: return _jeu.scene.installe, 30.0), "de l'allée, on va jouer de la flûte")
+	_jeu.voyager("place")
+	_verifier(await _jusqua(func() -> bool: return _jeu.lieu != null and _jeu.lieu.id == "place" and not _jeu._voyage, 20.0), "et l'on repart vers la place")
+	_verifier(_jeu.concert.musiciens() == 0 and _jeu.scene == null and _jeu.ambiance.valse, "la flûte est rendue, la valse revient")

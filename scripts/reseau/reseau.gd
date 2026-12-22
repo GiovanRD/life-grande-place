@@ -23,12 +23,12 @@ signal reponse(de: int, oui: bool)
 signal danse_ouverte(d: Dictionary)
 signal danse_fermee(numero: int, quand: float)
 signal demande(de: int, jeu: String, quoi: String, valeurs: Array)     # hôte : quelqu'un joue à une table du casino
-signal table(e: Dictionary)                # l'état d'une table du casino
+signal table(e: Dictionary)                # l'état d'une table du casino, ou du concert (voir Concert)
 signal compte(jeu: String, pieces: int, motif: String)
 signal non(pourquoi: String, montant: int)
 
 const JEU := "LIFE Grande Place"
-const VERSION := 2                         # à augmenter quand les messages changent
+const VERSION := 3                         # à augmenter quand les messages changent
 const RELAIS := "34.58.36.40"              # le relais LIFE, le même que pour le premier jeu
 const PORT_RELAIS := 7778
 const PORT := 7787                         # même Wi-Fi
@@ -36,7 +36,7 @@ const PLACES := 8
 const CADENCE := 1.0 / 15.0
 const PATIENCE := 11.0                     # secondes pour se connecter
 const PATIENCE_INVITATION := 25.0
-const LIEUX: Array[String] = ["place", "lac", "casino"]
+const LIEUX: Array[String] = ["place", "lac", "casino", "theatre"]
 const LONGUEUR_NOM := 16
 const LONGUEUR_TEXTE := 120
 
@@ -54,6 +54,7 @@ var joueurs := {}                          # numéro -> fiche (nous compris), qu
 var danses := {}                           # numéro -> description de la danse
 var mon_etat := Callable()                 # donne notre état (PackedFloat32Array)
 var ecoute := "*"                          # adresse où l'hôte écoute (les essais restent sur la machine)
+var en_musique := false                    # on joue ensemble : l'horloge ne doit pas sauter
 
 var _relais: PairRelais
 var _depuis := -1.0                        # connexion en cours
@@ -228,7 +229,7 @@ func _process(delta: float) -> void:
 	else:
 		_ping -= delta
 		if _ping <= 0.0:
-			_ping = 0.6 if _mesures.size() < 6 else 5.0
+			_ping = 0.2 if _mesures.size() < 14 else 2.0          # la réponse la plus rapide est la plus juste : il en faut beaucoup
 			_quelle_heure.rpc_id(1, _ici())
 
 
@@ -256,14 +257,14 @@ func _voici_l_heure(t: float, la_bas: float) -> void:
 	if not is_finite(la_bas) or trajet < 0.0 or trajet > 3.0:
 		return
 	_mesures.append(Vector2(trajet, la_bas + trajet * 0.5 - _ici()))
-	if _mesures.size() > 8:
+	if _mesures.size() > 20:
 		_mesures.pop_front()
 	var mieux := _mesures[0]
 	for m in _mesures:
 		if m.x < mieux.x:
 			mieux = m
-	# Pendant une danse, l'heure glisse au lieu de sauter.
-	_decalage = mieux.y if danses.is_empty() or absf(mieux.y - _decalage) > 0.5 else lerpf(_decalage, mieux.y, 0.25)
+	# Pendant une danse ou un concert, l'heure glisse au lieu de sauter.
+	_decalage = mieux.y if (danses.is_empty() and not en_musique) or absf(mieux.y - _decalage) > 0.5 else lerpf(_decalage, mieux.y, 0.25)
 
 
 # --- Où est chacun -----------------------------------------------------------------------------------------------------------------------
@@ -510,6 +511,8 @@ func _ouvrir_danse(m: int, s: int, ou: Dictionary) -> void:
 		d[c] = v
 	d["approche"] = clampf(d["approche"], 1.7, 6.0)
 	d["debut"] = heure() + 1.4 + float(d["approche"])        # le temps d'accepter, puis de se placer
+	if d["lieu"] == "theatre":                               # on y danse sur la musique de l'orchestre
+		d["debut"] = Concert.en_mesure(d["debut"])
 	if _bonne_danse(d):
 		_annoncer(0, "danse", [d])
 
@@ -661,7 +664,7 @@ func arreter_danse() -> void:
 	_prier("arreter", [])
 
 
-# --- Les tables du casino (voir Croupier) ---------------------------------------------------------------------------------------------------------
+# --- Les tables du casino (voir Croupier) et la scène du théâtre (voir Concert) ---------------------------------------------------------------------------------------------------------
 
 func jouer(jeu: String, quoi: String, valeurs: Array) -> void:
 	_prier("jouer", [jeu, quoi, valeurs])

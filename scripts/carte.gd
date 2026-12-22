@@ -4,7 +4,7 @@ extends Control
 
 signal destination(p: Vector3)
 
-const ZONES := {"place": Rect2(-27.0, -34.0, 54.0, 68.0), "lac": Rect2(-50.0, -48.0, 100.0, 102.0), "casino": Rect2(-15.0, -28.6, 30.0, 49.6)}       # mètres montrés (x, z)
+const ZONES := {"place": Rect2(-27.0, -34.0, 54.0, 68.0), "lac": Rect2(-50.0, -48.0, 100.0, 102.0), "casino": Rect2(-15.0, -28.6, 30.0, 49.6), "theatre": Rect2(-20.0, -14.5, 34.0, 43.0)}       # mètres montrés (x, z)
 
 var lieu: Lieu
 var joueur: Joueur
@@ -62,6 +62,7 @@ func _draw() -> void:
 	match lieu.id:
 		"lac": _dessiner_lac()
 		"casino": _dessiner_casino()
+		"theatre": _dessiner_theatre()
 		_: _dessiner_place()
 	_dessiner_passages()
 	_dessiner_gens()
@@ -199,6 +200,59 @@ func _dessiner_casino() -> void:
 		_ecrire(_vers(Vector2(t["x"], t["z"])) + Vector2(0, float(t["b"]) * e + 13.0), t["nom"])
 	_ecrire(_vers(Vector2(7.0, 6.2)), "Bar")
 	_ecrire(_vers(Vector2(7.0, -0.2)), "Machines")
+
+
+# --- Le Théâtre des Ailes -----------------------------------------------------------------------------------------------------------------
+
+func _dessiner_theatre() -> void:
+	var e := _echelle()
+	draw_rect(Rect2(Vector2.ZERO, size), Color("2e3a26"))
+	_rond(Vector2(-2.0, 1.5), 15.6, Color("52652f"))
+	for b in PlanTheatre.BASSINS:
+		var p := PackedVector2Array()
+		for i in 36:
+			p.append(_vers(Vector2(b.x + cos(TAU * i / 36.0) * b.z, b.y + sin(TAU * i / 36.0) * b.w)))
+		draw_colored_polygon(p, Color("5a55ad"))
+	var allee := PackedVector2Array()
+	for a in PlanTheatre.ALLEE:
+		allee.append(_vers(Vector2(a.x, a.y)))
+	draw_polyline(allee, Color("d9b48e"), 2.9 * e, true)
+	_rond(Vector2.ZERO, PlanTheatre.ROND, Color("d9b48e"))
+	# Les gradins : un arc par rang, coupé par l'escalier.
+	for k in PlanTheatre.RANGS:
+		var r := PlanTheatre.rang_r(k) + 0.2
+		for m in 2:
+			var de: float = PlanTheatre.RANG_DEBUT[k] if m == 0 else PlanTheatre.ESCALIER - 4.0
+			var a: float = PlanTheatre.ESCALIER + 4.0 if m == 0 else PlanTheatre.RANG_FIN
+			var p := PackedVector2Array()
+			for i in 25:
+				p.append(_vers(PlanTheatre.polaire(lerpf(de, a, i / 24.0), r)))
+			draw_polyline(p, Color("a56a8e"), 0.72 * e, true)
+			draw_polyline(p, Color("ffc27a"), 1.2, true)
+	# L'avant-scène, la scène, son rideau et ses ailes.
+	var sur := func(x: float, z: float) -> Vector2:
+		var q := PlanTheatre.en_scene(Vector3(x, 0, z))
+		return _vers(Vector2(q.x, q.z))
+	draw_circle(sur.call(PlanTheatre.AVANT.x, PlanTheatre.AVANT.y), PlanTheatre.AVANT_R * e, Color("efd3b4"), true, -1.0, true)
+	draw_arc(sur.call(PlanTheatre.AVANT.x, PlanTheatre.AVANT.y), PlanTheatre.AVANT_R * 0.8 * e, 0, TAU, 40, Color("e2a94e"), 1.5, true)
+	var plancher := PackedVector2Array([sur.call(-6.3, -3.4), sur.call(6.3, -3.4)])
+	for i in 17:
+		var x := lerpf(6.3, -6.3, i / 16.0)
+		plancher.append(sur.call(x, PlanTheatre.bord_avant(x)))
+	draw_colored_polygon(plancher, Color("c98f63"))
+	draw_polyline(_ferme(plancher), Color("ffd58c"), 2.0, true)
+	draw_line(sur.call(-5.1, -3.4), sur.call(5.1, -3.4), Color("8a2a78"), 0.6 * e, true)
+	for c: float in [-1.0, 1.0]:
+		draw_colored_polygon(PackedVector2Array([sur.call(0.0, -3.6), sur.call(c * 5.6, -5.6), sur.call(c * 5.0, -4.2), sur.call(c * 2.4, -3.7)]), Color("ff9d3c"))
+	for a in PlanTheatre.ARBRES:
+		_rond(Vector2(a.x, a.y), 1.5 * a.z, Color("27391f", 0.94))
+	for l in PlanTheatre.LANTERNES:
+		_rond(Vector2(l.x, l.y), 0.32, Color("ffd98a"))
+	for i in Instruments.TOUS.size():
+		var q := Instruments.pose(i).origin
+		_rond(Vector2(q.x, q.z), 0.42, Color("ffe9b0"))
+	_ecrire(sur.call(0.0, 1.9), "La scène")
+	_ecrire(_vers(PlanTheatre.polaire(-52.0, 9.4)), "Les gradins")
 
 
 func _ecrire(p: Vector2, texte: String, couleur := Color("ffe6bd")) -> void:

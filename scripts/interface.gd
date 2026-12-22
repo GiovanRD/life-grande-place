@@ -512,12 +512,24 @@ func _ouvrir_liste(titre: String, y: float, choix: Array, action: Callable) -> v
 
 
 func _ouvrir_interactions() -> void:
-	_ouvrir_liste("Interactions", 212, [["danser", "Inviter à danser"], ["saluer", "Saluer quelqu'un"], ["discuter", "Faire la conversation"], ["asseoir", "S'asseoir"], ["retrouver", "Retrouver un habitant…"]],
+	var choix := [["danser", "Inviter à danser"], ["saluer", "Saluer quelqu'un"], ["discuter", "Faire la conversation"], ["asseoir", "S'asseoir"], ["retrouver", "Retrouver un habitant…"]]
+	if lieu.id == "theatre":
+		choix.push_front(["instrument", "Jouer d'un instrument…"])
+	_ouvrir_liste("Interactions", 212, choix,
 		func(q: String) -> void:
 			if q == "retrouver":
 				_ouvrir_habitants()
+			elif q == "instrument":
+				_ouvrir_instruments()
 			else:
 				interaction.emit(q))
+
+
+func _ouvrir_instruments() -> void:
+	var choix := []
+	for i in Instruments.TOUS.size():
+		choix.append(["instrument %d" % i, Instruments.TOUS[i]["nom"]])
+	_ouvrir_liste("Instruments", 200, choix, func(q: String) -> void: interaction.emit(q))
 
 
 func _ouvrir_promenades() -> void:

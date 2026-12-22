@@ -17,7 +17,8 @@ const PHRASES := {
 		"Bienvenue chez les LIFE !",
 		"J'attends mes amis près du banc.",
 		"Avez-vous vu le lac, derrière l'arche fleurie ?",
-		"Le Casino LIFE vient d'ouvrir, juste là, sous l'enseigne dorée !",
+		"Le Casino LIFE est juste là, sous l'enseigne dorée.",
+		"Vous entendez ? On joue au Théâtre des Ailes, de l'autre côté du jardin.",
 		"Quelle élégance !",
 		"Suivez les filets d'or, ils mènent à la fontaine.",
 	],
@@ -41,6 +42,16 @@ const PHRASES := {
 		"Plus de pièces ? Les papillons d'or en donnent toujours.",
 		"Au blackjack, je reste à dix-sept. C'est plus sage.",
 	],
+	"theatre": [
+		"Chut… la valse commence.",
+		"Montez sur scène ! Les musiciens prêtent volontiers leur instrument.",
+		"À plusieurs, c'est tellement plus beau.",
+		"Les ailes de vitrail s'allument à chaque temps, regardez.",
+		"On entend la cascade entre deux morceaux.",
+		"La harpe… je pourrais l'écouter jusqu'au matin.",
+		"Il reste des coussins au troisième rang.",
+		"Bienvenue au Théâtre des Ailes !",
+	],
 }
 const REPLIQUES := {
 	"bonjour": ["Bonsoir à vous !", "Bonjour ! Belle soirée, n'est-ce pas ?"],
@@ -58,6 +69,7 @@ var lieu: Lieu
 var joueur: Node3D                         # celui que les habitants suivent des yeux
 var habitants: Array[Habitant] = []
 var croupiers := {}                        # au casino : jeu -> celui qui tient la table
+var musiciens := {}                        # au théâtre : numéro de l'instrument -> celui qui en joue
 
 var _bals: Array[Dictionary] = []          # couples d'habitants : a, b, piste, danse, temps, graine
 
@@ -67,6 +79,8 @@ func _ready() -> void:
 		_peupler_casino()
 	elif lieu.id == "lac":
 		_peupler_lac()
+	elif lieu.id == "theatre":
+		_peupler_theatre()
 	else:
 		_peupler_place()
 	for h in habitants:
@@ -206,6 +220,66 @@ func _peupler_casino() -> void:
 	_promenade(tour, true, 6, 0.72, 0.30)
 	tour.reverse()
 	_promenade(tour, false, 14, 0.9, 0.75)
+
+
+# --- Le Théâtre des Ailes ---------------------------------------------------------------------------------------------------------------
+
+const TENUES: Array[Color] = [Color("3a1230"), Color("3a1230"), Color("3a1230"), Color("3a1230"), Color("7a1f4c"), Color("5e2490"), Color("ecd8d2"), Color("b06a2a")]
+
+func _peupler_theatre() -> void:
+	# L'orchestre.
+	for i in Instruments.TOUS.size():
+		var f := Instruments.TOUS[i]
+		var t := Instruments.pose(i)
+		var h := _debout(t.origin, f["femme"], f["graine"], rad_to_deg(Instruments.lacet(t)), TENUES[i])
+		h.rayon = 0.3
+		musiciens[i] = h
+	# Le public, par petits groupes : rang, angle sur les gradins, femme ou homme.
+	for groupe: Array in [[[0, -40.0, false, 12], [0, -49.0, true, 13]], [[1, -28.0, true, 21], [1, -36.0, false, 22], [1, -44.0, true, 15]], [[0, -92.0, true, 26], [0, -101.0, false, 27]], [[2, -88.0, false, 24], [2, -95.0, true, 31]], [[3, -52.0, true, 34], [3, -57.5, false, 35]], [[4, -30.0, false, 41]]]:
+		for g: Array in groupe:
+			_assis(_siege(g[0], g[1]), 0.0, g[2], g[3])
+		if groupe.size() > 1:
+			_en_groupe(groupe.size())
+	# Près du portail, et devant les bassins.
+	_cercle(Vector3(-4.75, 0, 22.9), 0.66, 20.0, [true, false, true], 17)
+	_debout(Vector3(-4.9, 0, -5.6), true, 2, -28.0, ROBES_VISUEL[0])
+	_debout(Vector3(-5.55, 0, -5.1), false, 3, -62.0)
+	_en_groupe(2)
+	var tour := PackedVector3Array()                               # le long du premier rang, aller et retour
+	for k in 24:
+		var p := PlanTheatre.polaire(lerpf(32.0, -116.0, k / 23.0), 5.30)
+		tour.append(Vector3(p.x, 0, p.y))
+	for k in 24:
+		var p := PlanTheatre.polaire(lerpf(-116.0, 32.0, k / 23.0), 4.75)
+		tour.append(Vector3(p.x, 0, p.y))
+	_promenade(tour, true, 6, 0.70, 0.30)
+	var haut := PackedVector3Array()                              # et tout en haut des gradins
+	for k in 32:
+		var a := lerpf(-78.0, -120.0, k / 15.0 if k < 16 else (31 - k) / 15.0)
+		var r := PlanTheatre.TERRASSE_R + (0.28 if k < 16 else -0.28)
+		var p := PlanTheatre.polaire(a, r)
+		haut.append(Vector3(p.x, PlanTheatre.gradin(a, PlanTheatre.TERRASSE_R), p.y))
+	_promenade(haut, false, 14, 0.8, 0.20)
+
+
+## Le siège le plus proche de cet angle, sur ce rang.
+func _siege(rang: int, angle: float) -> int:
+	var p := PlanTheatre.polaire(angle, PlanTheatre.rang_r(rang) + 0.12)
+	var mieux := 0
+	for i in lieu.bancs.size():
+		if Vector2(lieu.bancs[i].x, lieu.bancs[i].y).distance_to(p) < Vector2(lieu.bancs[mieux].x, lieu.bancs[mieux].y).distance_to(p):
+			mieux = i
+	return mieux
+
+
+## Le public applaudit, chacun à sa manière et pas tout à fait en même temps.
+func applaudir(duree: float) -> void:
+	for h in habitants:
+		if h in musiciens.values() or h.vie == Habitant.Vie.PROMENADE or danse(h):
+			continue
+		get_tree().create_timer(randf_range(0.05, 0.9)).timeout.connect(func() -> void:
+			if is_instance_valid(h):
+				h.geste.jouer("applaudir_assis" if h.vie == Habitant.Vie.ASSIS else "applaudir", duree * randf_range(0.7, 1.0)))
 
 
 # --- Placer quelqu'un ---------------------------------------------------------------------------------------------------------------

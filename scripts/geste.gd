@@ -11,6 +11,7 @@ const EMOTIONS := {"saluer": ["Saluer", 3.0], "applaudir": ["Applaudir", 4.5], "
 const DANSES := {"valse": ["Valse", 0.0], "papillon": ["Papillon", 0.0], "balancier": ["Balancier", 0.0], "disco": ["Disco", 0.0], "toupie": ["Toupie", 0.0], "vague": ["Vague", 0.0]}
 const ENREGISTRES: Array[String] = ["saluer", "applaudir", "parler", "ecouter", "assis"]
 const BIBLIOTHEQUE := "vie"
+const DES_BRAS: Array[String] = ["applaudir_assis"]      # calculés, mais les bras seulement : le reste du corps garde son animation
 
 var geste := ""
 var temps := 0.0
@@ -25,6 +26,7 @@ var _force := 0.0
 var _fin := 0.0
 var _depart := 0.0                   # temps de la musique au début du geste
 var _menee := false
+var _des_bras := false
 
 
 static func installer(s: Skeleton3D, lecteur: AnimationPlayer, est_dame: bool) -> Geste:
@@ -40,7 +42,7 @@ static func installer(s: Skeleton3D, lecteur: AnimationPlayer, est_dame: bool) -
 
 
 static func existe(nom: String) -> bool:
-	return nom in ENREGISTRES or nom in Attitudes.CONNUES
+	return nom in ENREGISTRES or nom in Attitudes.CONNUES or nom in DES_BRAS
 
 
 ## Commence un geste ; `duree` 0 : jusqu'à arreter().
@@ -106,6 +108,14 @@ func _process_modification_with_delta(delta: float) -> void:
 		if geste == "":
 			set_deferred("active", false)
 		return
+	if geste in DES_BRAS:
+		_des_bras = true
+		_applaudir(temps)
+	elif calcule:
+		_des_bras = false
+	if _des_bras:
+		os.appliquer_bras(_pose, smoothstep(0.0, 1.0, _force))
+		return
 	if calcule and not _menee:
 		Attitudes.remplir(geste, temps, Ambiance.battement - floorf(_depart / 6.0) * 6.0, os.epaules / 1.40, dame, _pose)
 	if _fondu < 1.0:
@@ -115,3 +125,17 @@ func _process_modification_with_delta(delta: float) -> void:
 		os.appliquer(_pose, smoothstep(0.0, 1.0, _force))
 
 var _melange := Pose.new()
+
+
+## Frapper dans ses mains sans se lever : les paumes se rejoignent devant la poitrine.
+func _applaudir(t: float) -> void:
+	_pose.debout()
+	var ouvre := 0.5 - 0.5 * cos(t * TAU * 2.9)
+	for c in 2:
+		var s := 1.0 - 2.0 * c
+		_pose.main[c] = Vector3(s * (0.045 + 0.085 * ouvre), -0.20 + 0.02 * sin(t * 1.7), 0.27 - 0.01 * c)
+		_pose.main_force[c] = 1.0
+		_pose.doigts[c] = Vector3(-0.15 * s, 0.80, 0.62)
+		_pose.paume[c] = Vector3(-s, 0.0, -0.12)
+		_pose.paume_force[c] = 1.0
+		_pose.coude[c] = Vector3(0.75 * s, -0.8, -0.2)

@@ -213,6 +213,20 @@ func _se_voiler(delta: float) -> void:
 	_voile_but = 0.0
 
 
+## Sa place n'est plus là : il va s'installer ailleurs, sans se presser.
+func demenager(p: Vector3, lacet: float) -> void:
+	_chez = p
+	_chez_lacet = lacet
+	_ailleurs = true
+	_pause = 0.0
+	_retour.clear()
+
+
+## Il est à sa place, et n'a plus à marcher.
+func chez_lui() -> bool:
+	return not _ailleurs and Vector2(_chez.x - position.x, _chez.z - position.z).length() < 0.42
+
+
 ## Après une danse, il retourne là où il se tenait. Renvoie faux quand il y est.
 func _rentrer(delta: float) -> bool:
 	if not _ailleurs:

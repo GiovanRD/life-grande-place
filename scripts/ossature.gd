@@ -127,10 +127,11 @@ func _lire_main(c: int, r: int) -> void:
 
 
 ## Plie les doigts d'une main : 0 à plat, 1 poing fermé.
-func plier_doigts(c: int, pli: float) -> void:
+func plier_doigts(c: int, pli: float, force := 1.0) -> void:
 	for f: Array in _doigts[c]:
 		var a := pli * (1.25 if f[3] > 0 else 0.5) * (0.8 + 0.09 * float(f[3]))
-		s.set_bone_pose_rotation(f[0], (f[1] as Quaternion) * Quaternion(f[2] as Vector3, a))
+		var q := (f[1] as Quaternion) * Quaternion(f[2] as Vector3, a)
+		s.set_bone_pose_rotation(f[0], q if force >= 1.0 else s.get_bone_pose_rotation(f[0]).slerp(q, force))
 
 
 static func _cadre(d: Vector3, n: Vector3) -> Basis:
@@ -156,6 +157,13 @@ func applique_a(c: int, p: Pose) -> Vector3:
 	var r := BRAS_G if c == 0 else BRAS_D
 	var m := Vector3(1.0 if c == 0 else -1.0, 1, 1)
 	return _g[r].origin + p.b_buste * ((p.haut[c].normalized() * m) * _long[r] + (p.avant[c].normalized() * m) * _long[r + 1])
+
+
+## Où seront les lèvres dans cette pose (pour y porter une flûte).
+func levres_estimees(p: Pose) -> Vector3:
+	var milieu := (_repos[BRAS_G].origin + _repos[BRAS_D].origin) * 0.5
+	var cou := (epaule_estimee(p, 0) + epaule_estimee(p, 1)) * 0.5
+	return cou + p.b_buste.slerp(p.b_tete, 0.35) * (_repos[TETE].origin - milieu) + p.b_tete * (Vector3(0, 0.028, 0.098) if membre else Vector3(0, 0.030, 0.110))
 
 
 ## Longueur utile d'un bras, de l'épaule au poignet.
@@ -208,24 +216,68 @@ func appliquer(p: Pose, f := 1.0) -> void:
 	_suivre(DOS_3, p.b_buste)
 	_suivre(COU, p.b_buste.slerp(p.b_tete, 0.42))
 	_suivre(TETE, p.b_tete)
-	# --- Bras
+	_placer_bras(p, p.b_buste)
+	# --- Jambes
+	for c in 2:
+		var j := CUISSE_G if c == 0 else CUISSE_D
+		var cote := 1.0 if c == 0 else -1.0
+		var a := _g[_par[j]] * _loc[j] if _par[j] >= 0 else _repos[j].origin
+		var devant := (p.b_bassin.z + Basis(Vector3.UP, p.pied_lacet[c]).z * 1.2).normalized() + p.b_bassin.x * cote * p.genou[c]
+		var e := _plier(a, chevilles[c], _long[j], _long[j + 1], devant)
+		var fin := e + (chevilles[c] - e).normalized() * _long[j + 1]
+		var n := (fin - a).cross(devant).normalized()
+		_g[j] = Transform3D(_cadre((e - a).normalized(), n) * _k[j], a)
+		_g[j + 1] = Transform3D(_cadre((fin - e).normalized(), n) * _k[j + 1], e)
+		_g[j + 2] = Transform3D(b_pied[c] * _repos[j + 2].basis.orthonormalized(), fin)
+		if _i[j + 3] >= 0:                                        # les orteils restent à plat quand le talon se lève
+			var leve := clampf(p.pied_leve[c], 0.0, 0.9)
+			_g[j + 3] = Transform3D(b_pied[c] * Basis(Vector3.RIGHT, -leve * 0.85) * _repos[j + 3].basis.orthonormalized(), _g[j + 2] * _loc[j + 3])
+	_ecrire(f)
+	for c in 2:
+		if p.pli[c] >= 0.0:
+			plier_doigts(c, p.pli[c], f)
+
+
+## Ne change que les bras et laisse le reste à l'animation (applaudir en restant assis). Les mains sont données dans le
+## repère du buste, à partir du milieu des épaules.
+func appliquer_bras(p: Pose, f: float) -> void:
+	for r in [BASSIN, DOS_1, DOS_2, DOS_3, COU, TETE, CLAV_G, CLAV_D]:
+		if _i[r] >= 0:
+			_g[r] = s.get_bone_global_pose(_i[r])
+			_g[r].origin *= echelle
+	var buste := (_g[DOS_3].basis.orthonormalized() * _repos[DOS_3].basis.orthonormalized().transposed()).orthonormalized()
+	var milieu := (_g[CLAV_G] * _loc[BRAS_G] + _g[CLAV_D] * _loc[BRAS_D]) * 0.5
+	var q := _bras.copier(p)
+	for c in 2:
+		q.main[c] = milieu + buste * p.main[c]
+		q.coude[c] = buste * p.coude[c]
+		q.paume[c] = buste * p.paume[c]
+		q.doigts[c] = buste * p.doigts[c]
+	_placer_bras(q, buste)
+	_ecrire(f, CLAV_G, CUISSE_G)
+
+
+var _bras := Pose.new()
+
+
+func _placer_bras(p: Pose, buste: Basis) -> void:
 	for c in 2:
 		var r := BRAS_G if c == 0 else BRAS_D
 		var m := Vector3(1.0 if c == 0 else -1.0, 1, 1)
 		var h := (p.haut[c].normalized() * m)
-		_suivre(r - 1, p.b_buste)
-		_suivre(r, p.b_buste)
+		_suivre(r - 1, buste)
+		_suivre(r, buste)
 		var monte := h.y
 		if p.main_force[c] > 0.0:
-			monte = lerpf(monte, (p.b_buste.transposed() * (p.main[c] - _g[r].origin)).normalized().y, p.main_force[c])
+			monte = lerpf(monte, (buste.transposed() * (p.main[c] - _g[r].origin)).normalized().y, p.main_force[c])
 		if monte > -0.35:                                         # l'épaule accompagne le bras qui monte
-			_suivre(r - 1, p.b_buste * Basis(Vector3.BACK, m.x * (monte + 0.35) * 0.30))
-			_suivre(r, p.b_buste)
+			_suivre(r - 1, buste * Basis(Vector3.BACK, m.x * (monte + 0.35) * 0.30))
+			_suivre(r, buste)
 		var a := _g[r].origin
-		var coude := a + p.b_buste * h * _long[r]
-		var but := coude + p.b_buste * (p.avant[c].normalized() * m) * _long[r + 1]
+		var coude := a + buste * h * _long[r]
+		var but := coude + buste * (p.avant[c].normalized() * m) * _long[r + 1]
 		var vers := coude - a.lerp(but, 0.5)
-		vers += p.b_buste * (Vector3(0.25 * m.x, -0.3, -1.0) * 0.03)
+		vers += buste * (Vector3(0.25 * m.x, -0.3, -1.0) * 0.03)
 		if p.main_force[c] > 0.0:
 			but = but.lerp(p.main[c], p.main_force[c])
 			vers = vers.normalized().lerp(p.coude[c].normalized(), p.main_force[c])
@@ -244,32 +296,16 @@ func appliquer(p: Pose, f := 1.0) -> void:
 			_g[r + 1].basis = Basis(d2, wrapf(tord, -PI, PI) * 0.55) * _g[r + 1].basis       # l'avant-bras tourne avec la main
 			b_main = Basis(q) * b_main
 		_g[r + 2] = Transform3D(b_main, _g[r + 1] * _loc[r + 2])
-	# --- Jambes
-	for c in 2:
-		var j := CUISSE_G if c == 0 else CUISSE_D
-		var cote := 1.0 if c == 0 else -1.0
-		var a := _g[_par[j]] * _loc[j] if _par[j] >= 0 else _repos[j].origin
-		var devant := (p.b_bassin.z + Basis(Vector3.UP, p.pied_lacet[c]).z * 1.2).normalized() + p.b_bassin.x * cote * p.genou[c]
-		var e := _plier(a, chevilles[c], _long[j], _long[j + 1], devant)
-		var fin := e + (chevilles[c] - e).normalized() * _long[j + 1]
-		var n := (fin - a).cross(devant).normalized()
-		_g[j] = Transform3D(_cadre((e - a).normalized(), n) * _k[j], a)
-		_g[j + 1] = Transform3D(_cadre((fin - e).normalized(), n) * _k[j + 1], e)
-		_g[j + 2] = Transform3D(b_pied[c] * _repos[j + 2].basis.orthonormalized(), fin)
-		if _i[j + 3] >= 0:                                        # les orteils restent à plat quand le talon se lève
-			var leve := clampf(p.pied_leve[c], 0.0, 0.9)
-			_g[j + 3] = Transform3D(b_pied[c] * Basis(Vector3.RIGHT, -leve * 0.85) * _repos[j + 3].basis.orthonormalized(), _g[j + 2] * _loc[j + 3])
-	_ecrire(f)
 
 
 func _suivre(r: int, b: Basis) -> void:
 	_g[r] = Transform3D(b * _repos[r].basis.orthonormalized(), _g[_par[r]] * _loc[r])
 
 
-func _ecrire(f: float) -> void:
-	for i in _muets:
+func _ecrire(f: float, de := 0, a := NOMBRE) -> void:
+	for i in (_muets if de == 0 else PackedInt32Array()):
 		s.set_bone_pose_rotation(i, s.get_bone_pose_rotation(i).slerp(s.get_bone_rest(i).basis.get_rotation_quaternion(), f))
-	for r in NOMBRE:
+	for r in range(de, a):
 		var i := _i[r]
 		if i < 0:
 			continue

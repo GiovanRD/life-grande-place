@@ -1,6 +1,6 @@
 class_name Lieu
 extends Node3D
-## Un endroit du monde où l'on marche (la Grande Place, le Lac au papillon, le Casino LIFE). Le joueur, la foule, la danse et la carte
+## Un endroit du monde où l'on marche (la Grande Place, le Lac au papillon, le Casino LIFE, le Théâtre des Ailes). Le joueur, la foule, la danse et la carte
 ## lui demandent où est le sol, ce qui arrête les pas, où sont les bancs et par où passer. Un seul lieu est dans la
 ## scène à la fois : Jeu retire l'autre.
 ##
@@ -14,6 +14,7 @@ const LIEUX := {
 	"place": {"nom": "Grande Place", "vers": "vers la Grande Place", "dans": "sur la place", "aller": "Aller à la Grande Place"},
 	"lac": {"nom": "Lac au papillon", "vers": "vers le Lac au papillon", "dans": "au lac", "aller": "Aller au Lac au papillon"},
 	"casino": {"nom": "Casino LIFE", "vers": "vers le Casino LIFE", "dans": "au casino", "aller": "Aller au Casino LIFE"},
+	"theatre": {"nom": "Théâtre des Ailes", "vers": "vers le Théâtre des Ailes", "dans": "au théâtre", "aller": "Aller au Théâtre des Ailes"},
 }
 
 const COUCHE_DECOR := 1        # vu par la caméra et par le reflet
@@ -55,6 +56,7 @@ var _bruit: Texture2D
 static func creer(ou: String) -> Lieu:
 	match ou:
 		"lac": return Lac.new()
+		"theatre": return Theatre.new()
 		"casino": return Casino.new()
 	return Place.new()
 
@@ -185,9 +187,18 @@ func _creer(nom: String) -> ShaderMaterial:
 		"velours_rouge": return _shader("tissu", {"coeur": Color(0.50, 0.075, 0.05), "bord": Color(0.50, 0.075, 0.05), "travers": 0.03, "soie": 0.6, "gain": 0.85})
 		"lumiere": return _shader("verre", {"image": _uni(), "bruit": _bruit, "teinte": Color(1.0, 0.62, 0.30), "force": 1.55, "halo": 0.0})
 		"lueur_ambre": return _shader("verre", {"image": _uni(), "bruit": _bruit, "teinte": Color(1.0, 0.50, 0.18), "force": 0.62, "halo": 0.9, "coeur": Vector2(0.5, 0.75)})
-		"enseigne_casino", "enseigne_bar": return _imprime(nom, {"lueur": 1.08, "gain": 0.05})
+		"enseigne_casino", "enseigne_bar", "enseigne_theatre": return _imprime(nom, {"lueur": 1.08, "gain": 0.05})
 		"neon": return _shader("neon", {"image": load("res://textures/neon.png")})
 		"lanterne": return _shader("verre", {"image": load("res://textures/lanterne.png"), "bruit": _bruit, "force": 0.95, "coeur": Vector2(0.5, 0.52), "halo": 0.34})
+		# Celles du théâtre servent aussi à son entrée, sur la Grande Place.
+		"pierre_doree": return _pierre("travertin", 0.40, Color(1.0, 0.86, 0.68), 1.1, 0.08, 1.0, 0.0, 0.35)
+		"fer": return _shader("metal", {"teinte": Color(0.42, 0.25, 0.13), "creux": Color(0.10, 0.05, 0.035), "eclat": 0.62})
+		"or_vieux": return _shader("metal", {"teinte": Color(0.90, 0.54, 0.22), "creux": Color(0.26, 0.10, 0.04), "eclat": 0.82})
+		"ruban": return _shader("verre", {"image": _uni(), "bruit": _bruit, "teinte": Color(1.0, 0.44, 0.13), "force": 1.15, "halo": 0.0})
+		"moucharabieh": return _shader("verre", {"image": load("res://textures/moucharabieh.png"), "bruit": _bruit, "force": 1.02, "coeur": Vector2(0.5, 0.70), "halo": 0.45})
+		"rideau_prune": return _shader("tissu", {"coeur": Color(0.34, 0.05, 0.27), "bord": Color(0.38, 0.055, 0.32), "travers": 0.02, "gain": 0.95, "soie": 0.40, "creux": Color(0.16, 0.04, 0.14)})
+		"aile_scene": return _shader("verre", {"image": load("res://textures/aile_scene.png"), "bruit": _bruit, "force": 0.84, "coeur": Vector2(0.52, 0.42), "halo": 0.25})
+		"papillon_fond": return _shader("neon", {"image": load("res://textures/papillon_fond.png")})
 	push_error("Matière inconnue : " + nom)
 	return null
 
@@ -331,6 +342,49 @@ func _faire_halos(halos: Array[Array], etendue: AABB) -> void:
 	e.material_override = _shader("brume", {})
 	e.custom_aabb = etendue
 	add_child(e)
+
+
+## Des rubans qui font face à la caméra (jets d'eau, faisceaux) : [points, demi-largeur au départ, à l'arrivée, couleur].
+## La matière lit UV.x en travers, UV.y le long, UV2 (demi-largeur, hasard) et NORMAL, la direction du ruban.
+func _faire_rubans(rubans: Array[Array], matiere: ShaderMaterial, etendue: AABB) -> MeshInstance3D:
+	var v := PackedVector3Array()
+	var n := PackedVector3Array()
+	var uv := PackedVector2Array()
+	var uv2 := PackedVector2Array()
+	var c := PackedColorArray()
+	var idx := PackedInt32Array()
+	for r in rubans:
+		var points: PackedVector3Array = r[0]
+		var h := fmod(v.size() * 0.137, 1.0)
+		var debut := v.size()
+		var nb := points.size()
+		for i in nb:
+			var t := float(i) / (nb - 1)
+			var axe := (points[mini(i + 1, nb - 1)] - points[maxi(i - 1, 0)]).normalized()
+			for k in 2:
+				v.append(points[i])
+				n.append(axe)
+				uv.append(Vector2(k, t))
+				uv2.append(Vector2(lerpf(r[1], r[2], t), h))
+				c.append(r[3])
+			if i > 0:
+				var o := debut + i * 2
+				idx.append_array([o - 2, o - 1, o + 1, o - 2, o + 1, o])
+	var e := MeshInstance3D.new()
+	e.mesh = _en_maillage(v, uv, idx, uv2, c, n)
+	e.material_override = matiere
+	e.custom_aabb = etendue
+	e.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(e)
+	return e
+
+
+## Un jet d'eau droit : un cœur dense et deux voiles.
+static func jet_droit(p: Vector3, h: float, force: float, gros := 1.0) -> Array[Array]:
+	var pts := PackedVector3Array()
+	for i in 9:
+		pts.append(p + Vector3(0, h * i / 8.0, 0))
+	return [[pts, 0.50 * gros, 0.16 * gros, Color(force, 0, 0)], [pts, 1.75 * gros, 0.14 * gros, Color(0.55 * force, 0, 0)], [pts, 1.15 * gros, 0.12 * gros, Color(0.55 * force, 0, 0)]]
 
 
 ## Une chute d'eau : deux nappes de `largeur` qui tombent de `p` sur `hauteur` mètres.

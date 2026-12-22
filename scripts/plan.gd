@@ -39,7 +39,7 @@ const LAMPES: Array[Vector4] = [
 ## Bancs : x, z, orientation (degrés, 0 = regarde vers +Z).
 const BANCS: Array[Vector3] = [
 	Vector3(-16.0, 6.4, 62), Vector3(-15.6, 0.6, 82), Vector3(-13.6, -7.2, 112), Vector3(-13.2, 12.2, 66),
-	Vector3(15.4, 5.0, -78), Vector3(14.4, -7.6, -116), Vector3(13.4, 12.4, -66), Vector3(-10.0, 22.4, 148), Vector3(12.3, 20.2, -118),
+	Vector3(15.4, 5.0, -78), Vector3(14.4, -7.6, -116), Vector3(13.4, 12.4, -66), Vector3(-5.7, 27.4, 166), Vector3(12.3, 20.2, -118),
 ]
 
 ## Grands arbres mauves : x, z, taille.
@@ -61,6 +61,9 @@ const PORTAIL := Vector2(0.0, 28.3)
 
 ## L'entrée du Casino LIFE, de l'autre côté du jardin : x, z, orientation.
 const CASINO := Vector3(9.55, 23.2, -144.8)
+
+## Celle du Théâtre des Ailes, en face.
+const THEATRE := Vector3(-9.10, 22.4, 146.0)
 
 ## Motif d'or dans le sol, face au joueur : centre et demi-tailles.
 const ROSACE := Vector2(-2.05, 12.7)

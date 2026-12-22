@@ -25,6 +25,8 @@ func batir(atelier: Fabrique) -> void:
 	ChantierLac.arche(f, Vector3(Plan.PORTAIL.x, 0, Plan.PORTAIL.y), 0.0, alea, "feuillage")        # vers le Lac au papillon
 	f.section = "entree"
 	ChantierCasino.new().entree(f, Plan.CASINO)
+	f.section = "entree_theatre"
+	ChantierTheatre.new().entree(f, Plan.THEATRE)
 
 
 # --- Fontaine --------------------------------------------------------------------------------------------------------

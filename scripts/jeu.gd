@@ -1,10 +1,10 @@
 class_name Jeu
 extends Node3D
-## Chef d'orchestre : charge un lieu (la Grande Place, le Lac au papillon, le Casino LIFE) et ses habitants, ouvre le choix du personnage,
-## puis relie le joueur, ses amis du salon, les danses et l'interface. Le profil (personnage, nom, pièces, réglages) est
+## Chef d'orchestre : charge un lieu (la Grande Place, le Lac au papillon, le Casino LIFE, le Théâtre des Ailes) et ses
+## habitants, ouvre le choix du personnage, puis relie le joueur, ses amis du salon, les danses et l'interface. Le profil (personnage, nom, pièces, réglages) est
 ## gardé dans user://profil.cfg.
 ##
-## Options de test : -- --direct (sans l'écran de choix), --lieu lac ou casino, --perso niham, --pseudo Nom, --neuf (n'utilise ni
+## Options de test : -- --direct (sans l'écran de choix), --lieu lac, casino ou theatre, --perso niham, --pseudo Nom, --neuf (n'utilise ni
 ## n'écrit le profil), --relais adresse.
 
 signal pret
@@ -31,6 +31,8 @@ var carte := Carte.new()
 var ambiance: Ambiance
 var croupier: Croupier                     # les parties du casino, même quand on n'y est pas
 var casino: AuCasino                       # le joueur au casino ; null ailleurs
+var concert: Concert                       # qui joue de quoi sur la scène du théâtre
+var scene: AuTheatre                       # le joueur au théâtre ; null ailleurs
 var perso := "yuston"
 var pseudo := ""
 var pieces := 2500
@@ -70,6 +72,10 @@ func _ready() -> void:
 	croupier.reseau = reseau
 	add_child(croupier)
 	croupier.compte.connect(func(n: int, _motif: String, _jeu: String) -> void: gagner(n))
+	concert = Concert.new()
+	concert.name = "Concert"
+	concert.reseau = reseau
+	add_child(concert)
 	joueur = Joueur.new()
 	joueur.autres = amis
 	add_child(joueur)
@@ -98,7 +104,7 @@ func _souffler() -> void:
 
 
 func _s_illumine(ou: String) -> String:
-	return {"place": "La Grande Place s'illumine…", "lac": "Le Lac au papillon s'illumine…", "casino": "Le Casino LIFE allume ses lustres…"}[ou]
+	return {"place": "La Grande Place s'illumine…", "lac": "Le Lac au papillon s'illumine…", "casino": "Le Casino LIFE allume ses lustres…", "theatre": "Le Théâtre des Ailes déploie ses vitraux…"}[ou]
 
 
 func _montrer_voile(texte: String) -> void:
@@ -150,6 +156,9 @@ func _batir(ou: String) -> void:
 	if ou == "casino":
 		casino = AuCasino.creer(self)
 		add_child(casino)
+	elif ou == "theatre":
+		scene = AuTheatre.creer(self)
+		add_child(scene)
 
 
 func _quitter_lieu() -> void:
@@ -157,6 +166,10 @@ func _quitter_lieu() -> void:
 		casino.partir()
 		casino.free()
 		casino = null
+	if scene:
+		scene.partir()
+		scene.free()
+		scene = null
 	for d: Duo in _duos.values():
 		d.arreter(0.0)
 	_duos.clear()
@@ -175,8 +188,8 @@ func voyager(ou: String, vue := true) -> void:
 	if _voyage or accueil or ou not in Reseau.LIEUX or ou == lieu.id or joueur.danse:
 		return
 	_voyage = true
-	if casino:
-		casino.quitter()
+	if sur_place():
+		sur_place().quitter()
 	_retirer_invitation()
 	_repondre(false)
 	joueur.libre = false
@@ -257,9 +270,14 @@ func disponible() -> int:
 	return pieces - croupier.en_vol
 
 
-## Installé à une table ou devant une machine du casino.
+## Ce qu'on peut faire ici : les tables du casino, la scène du théâtre, ou rien (null).
+func sur_place() -> Node:
+	return casino if casino else scene
+
+
+## Installé à une table, devant une machine ou à un instrument.
 func au_jeu() -> bool:
-	return casino != null and casino.occupe()
+	return sur_place() != null and sur_place().occupe()
 
 
 ## La fenêtre se ferme juste après une partie : les pièces sont quand même gardées.
@@ -274,8 +292,8 @@ func _choisir() -> void:
 	_arreter_danse()
 	if joueur.danse:
 		return                                              # on attend la fin de la révérence
-	if casino:
-		casino.quitter()
+	if sur_place():
+		sur_place().quitter()
 	joueur.libre = false
 	joueur.arreter_promenade()
 	joueur.se_lever()
@@ -333,7 +351,8 @@ func _construire_interface() -> void:
 	interface.signaler("Invitez un habitant ou un ami à danser : bouton Interactions, ou touche F.")
 	interface.signaler("Jouez à plusieurs : le bouton aux deux silhouettes, en bas à droite.")
 	interface.signaler("Le Lac au papillon : par l'arche fleurie ou le bouton Promenades.")
-	interface.signaler("Nouveau : le Casino LIFE ! Entrée illuminée sur la Grande Place, ou bouton Promenades. Six tables où jouer à plusieurs, et des machines à sous.")
+	interface.signaler("Le Casino LIFE : entrée illuminée sur la Grande Place, ou bouton Promenades. Six tables où jouer à plusieurs, et des machines à sous.")
+	interface.signaler("Nouveau : le Théâtre des Ailes ! Montez sur scène, prenez un instrument et jouez ensemble. Portail aux ailes d'or sur la Grande Place, ou bouton Promenades.")
 	interface.geste_choisi.connect(func(nom: String, duree: float) -> void: _faire(nom, duree))
 	interface.interaction.connect(_interagir)
 	interface.promenade.connect(_partir_en_promenade)
@@ -347,8 +366,8 @@ func _construire_interface() -> void:
 	interface.salon.connect(_salon)
 	interface.vers_joueur.connect(_vers_ami)
 	interface.propose.connect(func() -> void:
-		if casino:
-			casino.jouer())
+		if sur_place():
+			sur_place().jouer())
 	joueur.danse_quittee.connect(_arreter_danse)
 	joueur.promenade_finie.connect(func(nom: String) -> void:
 		if nom != "":
@@ -382,8 +401,8 @@ func _menu(quoi: String) -> void:
 			_garder()
 		"retour":
 			if joueur.danse == null:
-				if casino:
-					casino.quitter()
+				if sur_place():
+					sur_place().quitter()
 				joueur.arreter_promenade()
 				joueur.se_lever()
 				joueur.replacer()
@@ -417,7 +436,7 @@ func _unhandled_key_input(e: InputEvent) -> void:
 			elif joueur.danse or _invite != 0:
 				_arreter_danse()
 			elif au_jeu():
-				casino.quitter()
+				sur_place().quitter()
 			else:
 				interface._ouvrir_menu()
 		KEY_O: _repondre(true)
@@ -427,11 +446,11 @@ func _unhandled_key_input(e: InputEvent) -> void:
 		KEY_C: _interagir("asseoir")
 		KEY_J: interface._ouvrir_salon()
 		KEY_G:
-			if casino:
-				casino.jouer()
+			if sur_place():
+				sur_place().jouer()
 		KEY_SPACE:
-			if au_jeu() and is_instance_valid(casino.ecran):
-				casino.ecran.action_principale()
+			if au_jeu() and is_instance_valid(sur_place().ecran):
+				sur_place().ecran.action_principale()
 		KEY_M: interface._ouvrir_carte()
 		KEY_P: _photographier()
 		KEY_F11: _plein_ecran()
@@ -494,6 +513,10 @@ func _interagir(quoi: String) -> void:
 		if not joueur.s_asseoir():
 			interface.annoncer("Il n'y a pas de siège libre tout près.")
 		return
+	if quoi.begins_with("instrument "):
+		if scene:
+			scene.aller_a(int(quoi.get_slice(" ", 1)))
+		return
 	# Le plus proche des deux, avec un avantage pour l'ami.
 	var a := _ami_proche(PORTEE)
 	var h := foule.proche(joueur.position, PORTEE)
@@ -548,6 +571,8 @@ func _inviter_habitant(h: Habitant) -> void:
 	_numero -= 1
 	var d := {"n": _numero, "m": 1, "s": -1 - numero, "lieu": lieu.id, "graine": randi() % 1000000, "debut": ACCEPTER + float(ou["approche"])}
 	d.merge(ou)
+	if lieu.id == "theatre":                                # sur la musique de l'orchestre
+		d["debut"] = Concert.en_mesure(reseau.heure() + float(d["debut"])) - reseau.heure()
 	_ouvrir_danse(d)
 
 
@@ -785,8 +810,8 @@ func _vers_ami(quoi: String, id: int) -> void:
 	var a: JoueurDistant = amis.get(id)
 	if a == null or joueur.danse:
 		return
-	if casino:
-		casino.quitter()
+	if sur_place():
+		sur_place().quitter()
 	if a.lieu_id != lieu.id:
 		await voyager(a.lieu_id, false)
 		await get_tree().create_timer(0.5).timeout          # le temps de savoir où il est

@@ -211,15 +211,22 @@ func a_table() -> bool:
 	return assis and not vue.is_empty()
 
 
+## Regarde la même place d'un autre endroit.
+func changer_de_vue(camera_: Dictionary) -> void:
+	vue = camera_
+	_regard = Vector2.ZERO
+	raccorder(camera.global_transform, 1.2)
+
+
 ## Il y va, encore debout.
 func en_route() -> bool:
 	return _a_siege
 
 
-## Va s'installer en `p`, tourné vers `angle`. Il arrive par derrière : la table est devant.
-func s_installer(p: Vector3, angle: float, sans_siege: bool, camera_: Dictionary) -> void:
+## Va s'installer en `p`, tourné vers `angle`. Il arrive par derrière : la table est devant. `par` : points où passer avant.
+func s_installer(p: Vector3, angle: float, sans_siege: bool, camera_: Dictionary, par := PackedVector3Array()) -> void:
 	se_lever()
-	promener(PackedVector3Array([p - Vector3(sin(angle), 0, cos(angle)) * (0.06 if sans_siege else 0.85)]), "")
+	promener(par + PackedVector3Array([p - Vector3(sin(angle), 0, cos(angle)) * (0.06 if sans_siege else 0.85)]), "")
 	_siege = p
 	_siege_lacet = angle
 	_a_siege = true
