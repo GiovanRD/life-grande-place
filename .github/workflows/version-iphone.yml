@@ -29,8 +29,9 @@ defaults:
 
 jobs:
   fabriquer:
-    runs-on: macos-26
-    timeout-minutes: 60
+    # Les Mac Intel : gratuits eux aussi, et bien moins demandés que les autres (la file d'attente dépassait 15 minutes).
+    runs-on: macos-26-intel
+    timeout-minutes: 90
     outputs:
       simulateur: ${{ steps.simulateur.outputs.puce }}
     steps:
@@ -128,7 +129,7 @@ jobs:
           ls -d LIFE.xcframework/* || true
           bib=$(ls -d LIFE.xcframework/*simulator* 2>/dev/null | head -n 1)
           puce=""
-          case "$bib" in *arm64*) puce=arm64 ;; *x86_64*) puce=x86_64 ;; esac
+          case "$bib" in *x86_64*) puce=x86_64 ;; *arm64*) puce=arm64 ;; esac
           if [ -n "$puce" ]; then
             if xcodebuild -project LIFE.xcodeproj -scheme LIFE -configuration Release -sdk iphonesimulator \
               -destination 'generic/platform=iOS Simulator' -derivedDataPath simule ARCHS=$puce ONLY_ACTIVE_ARCH=NO \
