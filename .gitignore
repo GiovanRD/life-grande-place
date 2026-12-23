@@ -9,6 +9,9 @@ secrets/
 # Réglages personnels de Claude sur cette machine.
 .claude/settings.local.json
 
+# Modèles de travail du film d'ouverture : lourds, et inutiles au jeu.
+outils/film/modeles/
+
 # Exports : se regénèrent depuis Godot.
 export/
 *.pck

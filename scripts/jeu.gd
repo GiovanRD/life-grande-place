@@ -40,6 +40,9 @@ var attrapes := 0
 
 var cour: AuChateau                        # le joueur au château ; null ailleurs
 
+var film_vu := false                       # le film d'ouverture : joué tout seul la première fois
+var _film: Ouverture
+
 var _neuf := false
 var _t := 0.0
 var _voyage := false
@@ -65,7 +68,13 @@ func _ready() -> void:
 			pseudo = o[i + 1]
 		elif o[i] == "--lieu" and o[i + 1] in Reseau.LIEUX:
 			ou = o[i + 1]
+	if Ouverture.existe() and ("--film" in o or not (film_vu or _neuf or "--direct" in o)):
+		await _jouer_le_film()
 	_montrer_voile(_s_illumine(ou))
+	var apres_le_film := is_instance_valid(_film)
+	if apres_le_film:                                      # sa dernière image se fond dans le voile, qui lui ressemble
+		_film.fermer(0.6)
+		await get_tree().create_timer(0.65).timeout
 	await _souffler()
 	reseau = Reseau.new()
 	reseau.name = "Reseau"
@@ -95,8 +104,31 @@ func _ready() -> void:
 		_entrer(perso, pseudo if pseudo != "" else String(Personnage.FICHES[perso]["nom"]))
 	else:
 		_choisir()
-	_voile.queue_free()
+	if apres_le_film:
+		_lever_le_voile()
+	else:
+		_voile.queue_free()
 	pret.emit()
+
+
+## Le film d'ouverture, avant tout le reste.
+func _jouer_le_film() -> void:
+	AudioServer.set_bus_mute(0, not son)
+	_film = Ouverture.new()
+	add_child(_film)
+	_film.lancer()
+	await _film.finie
+	film_vu = true
+
+
+## Après le film, on entre dans le jeu en douceur.
+func _lever_le_voile() -> void:
+	for i in 4:                                            # les matières du lieu se préparent derrière
+		await get_tree().process_frame
+	var voile := _voile
+	var t := create_tween()
+	t.tween_property(voile.get_node("Fond"), "modulate:a", 0.0, 0.8)
+	t.tween_callback(voile.queue_free)
 
 
 ## Laisse l'écran s'afficher entre deux étapes du chargement.
@@ -248,6 +280,7 @@ func _lire() -> void:
 	attrapes = maxi(int(f.get_value("joueur", "papillons", 0)), 0)
 	qualite = clampi(int(f.get_value("reglages", "qualite", 0)), 0, QUALITES.size() - 1)
 	son = bool(f.get_value("reglages", "son", true))
+	film_vu = bool(f.get_value("reglages", "film_vu", false))
 
 
 func _garder() -> void:
@@ -260,6 +293,7 @@ func _garder() -> void:
 	f.set_value("joueur", "papillons", attrapes)
 	f.set_value("reglages", "qualite", qualite)
 	f.set_value("reglages", "son", son)
+	f.set_value("reglages", "film_vu", film_vu)
 	f.save(PROFIL)
 
 
@@ -421,6 +455,8 @@ func _menu(quoi: String) -> void:
 				joueur.arreter_promenade()
 				joueur.se_lever()
 				joueur.replacer()
+		"film":
+			_revoir_le_film()
 		"plein_ecran":
 			_plein_ecran()
 		"quitter":
@@ -429,10 +465,32 @@ func _menu(quoi: String) -> void:
 			get_tree().quit()
 
 
+## Depuis le menu : le jeu se tait et attend, on revient exactement où l'on était.
+func _revoir_le_film() -> void:
+	if not Ouverture.existe() or is_instance_valid(_film) or _voyage or accueil or joueur.danse:
+		return
+	interface.fermer()
+	joueur.arreter_promenade()
+	var libre := joueur.libre                              # assis à une table, il ne l'était déjà plus
+	joueur.libre = false
+	ambiance.set_process(false)
+	_film = Ouverture.new()
+	add_child(_film)
+	_film.lancer(true)
+	await _film.finie
+	_film.fermer()
+	ambiance.set_process(true)
+	joueur.libre = libre
+
+
 func _plein_ecran() -> void:
 	if OS.has_feature("mobile"):
 		interface.annoncer("Le jeu est déjà en plein écran.")
 		return
+	basculer_plein_ecran()
+
+
+static func basculer_plein_ecran() -> void:
 	var plein := DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN
 	DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED if plein else DisplayServer.WINDOW_MODE_FULLSCREEN)
 

@@ -4,7 +4,9 @@ LIFE — Grande Place
 2. Lance LIFE_Grande_Place.exe.
    Windows peut afficher « Windows a protégé votre ordinateur » : clique sur
    « Informations complémentaires », puis « Exécuter quand même ».
-3. Choisis ton personnage, écris ton nom, puis « Entrer dans le jeu ».
+3. Mets le son : la reine Niham t'accueille dans un film d'une minute et demie. Pour le passer : une touche, puis encore une.
+   Pour le revoir : le menu en haut à droite, « Revoir l'introduction ».
+4. Choisis ton personnage, écris ton nom, puis « Entrer dans le jeu ».
 
 Marcher : ZQSD ou les flèches. Courir : Maj. Sauter : Espace. Regarder : glisser avec la souris.
 

@@ -10,6 +10,8 @@ extends SceneTree
 ##   … porte : aller au théâtre à pied, y danser en mesure, y choisir un instrument de loin
 ##   avec --lieu casino en plus : tirages (roulette, roue), tirages2 (baccara, dés), poker, machine, casino2 et poker2 (à deux)
 ##   avec --lieu theatre en plus : theatre (le lieu, l'orchestre), concert (jouer seul), concert2 (à deux)
+##   … film --film (en plus de --neuf) : le film d'ouverture, le bouton Passer, le revoir depuis le menu
+##   … film_entier --film : le film jusqu'au bout, sans sauter d'image, puis l'entrée dans le jeu (deux minutes : -Limite 160)
 ##   … palais : entrer au château à pied, par le pont, et en ressortir
 ##   avec --lieu chateau en plus : chateau (le lieu, la carte, les chemins), chateau2 (les pièces, leurs habitants, les
 ##   sièges), trone (la couronne et la cour), trone2 (le même sacre, vu par deux joueurs)
@@ -45,6 +47,8 @@ func _t() -> void:
 		"machine": await _machine()
 		"theatre": await _theatre()
 		"porte": await _porte()
+		"film": await _film()
+		"film_entier": await _film_entier()
 		"palais": await _palais()
 		"chateau": await _chateau()
 		"chateau2": await _visite()
@@ -152,6 +156,91 @@ func _ecrans() -> void:
 	i.montrer_arret("Arrêter de danser")
 	await _attendre(0.4)
 	await _photo("question")
+
+
+func _touche(quelle: Key) -> void:
+	for appui in [true, false]:
+		var e := InputEventKey.new()
+		e.physical_keycode = quelle
+		e.keycode = quelle
+		e.pressed = appui
+		Input.parse_input_event(e)
+		await _images(2)
+
+
+func _film() -> void:
+	_jeu = (load("res://jeu.tscn") as PackedScene).instantiate()
+	root.add_child(_jeu)
+	await _images(3)
+	var f := _jeu._film
+	_verifier(f != null and f._film.is_playing(), "le film est la première chose que l'on voit")
+	_verifier(_jeu.lieu == null, "le jeu n'est pas encore chargé")
+	await _attendre(4.6)
+	_verifier(f._film.stream_position > 3.8, "il avance : %.1f s" % f._film.stream_position)
+	_verifier(not f._bouton.visible, "rien ne le recouvre")
+	await _photo("film")
+	await _touche(KEY_SPACE)
+	await _attendre(0.5)
+	_verifier(f._bouton.visible and not f._fini, "une touche montre le bouton Passer")
+	await _photo("film_passer")
+	var debut := Time.get_ticks_msec()
+	await _touche(KEY_SPACE)
+	_verifier(f._fini, "la suivante passe le film")
+	await _jeu.pret
+	print("du film à l'écran de choix : ", Time.get_ticks_msec() - debut, " ms")
+	_verifier(_jeu.accueil != null and _jeu.film_vu, "l'écran de choix s'ouvre, le film est noté comme vu")
+	await _attendre(1.2)
+	_verifier(_jeu.get_children().filter(func(n: Node) -> bool: return n is Ouverture).is_empty() and not is_instance_valid(_jeu._voile), "il ne reste rien par-dessus")
+	await _photo("film_apres")
+	_jeu.accueil._valider()
+	await _images(12)
+	# Le revoir depuis le menu.
+	_jeu._menu("film")
+	await _attendre(1.5)
+	f = _jeu._film
+	_verifier(is_instance_valid(f) and f._film.is_playing() and f._film.stream_position > 0.7, "il se revoit depuis le menu")
+	_verifier(_jeu.ambiance._musique.stream_paused and not _jeu.joueur.libre, "le jeu se tait et attend")
+	await _touche(KEY_ESCAPE)
+	await _attendre(1.8)
+	_verifier(not is_instance_valid(f) and _jeu.joueur.libre and not _jeu.ambiance._musique.stream_paused, "Échap : on est de retour dans le jeu")
+
+
+func _film_entier() -> void:
+	_jeu = (load("res://jeu.tscn") as PackedScene).instantiate()
+	root.add_child(_jeu)
+	await _images(3)
+	var f := _jeu._film
+	var fini := [false]
+	f.finie.connect(func() -> void: fini[0] = true)
+	var debut := Time.get_ticks_msec()
+	var avant := debut
+	var pire := 0
+	var longues := 0
+	var n := 0
+	var ecart := 0.0
+	var fort := -80.0
+	while not fini[0] and Time.get_ticks_msec() - debut < 110000:
+		await process_frame
+		var t := Time.get_ticks_msec()
+		pire = maxi(pire, t - avant)
+		longues += int(t - avant > 50)
+		n += 1
+		avant = t
+		fort = maxf(fort, maxf(AudioServer.get_bus_peak_volume_left_db(0, 0), AudioServer.get_bus_peak_volume_right_db(0, 0)))
+		if f._film.is_playing() and f._film.stream_position > 0.5:
+			ecart = maxf(ecart, absf((t - debut) / 1000.0 - f._film.stream_position))
+	print("%d images en %.1f s, la plus longue %d ms, %d de plus de 50 ms, retard au plus %.2f s" % [n, (Time.get_ticks_msec() - debut) / 1000.0, pire, longues, ecart])
+	_verifier(fini[0], "le film va jusqu'au bout tout seul")
+	_verifier(longues < 20 and ecart < 0.6, "il est fluide")
+	_verifier(fort > -20.0 and fort < 0.0, "on l'entend, sans saturer : %.1f dB au plus fort" % fort)
+	await _photo("film_fin")
+	await _attendre(0.3)
+	await _photo("film_voile")
+	if _jeu.accueil == null:
+		await _jeu.pret
+	await _attendre(1.2)
+	_verifier(_jeu.accueil != null, "puis le jeu s'ouvre")
+	await _photo("film_jeu")
 
 
 ## L'écart entre son dos et la caméra, mesuré à chaque image pendant `duree` secondes.

@@ -164,8 +164,10 @@ func quitter(s_ecarter := true) -> void:
 	jeu.joueur.arreter_promenade()
 	jeu.joueur.se_lever()
 	if etait_la and s_ecarter:
-		var q: Vector2 = points[maxi(points.size() - 2, 0)]
-		jeu.joueur.promener(PackedVector3Array([Instruments.sur_scene(Vector3(q.x, q.y, 0)).origin]), "")
+		var retour := PackedVector3Array()                      # par où l'on est venu, jusqu'au bout : le musicien reprend sa place
+		for k in range(maxi(points.size() - 2, 0), -1, -1):
+			retour.append(Instruments.sur_scene(Vector3(points[k].x, points[k].y, 0)).origin)
+		jeu.joueur.promener(retour, "")
 
 
 func _change() -> void:

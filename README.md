@@ -20,6 +20,7 @@ pour récupérer les images et les modèles).
 
 | Action | Clavier et souris | Écran tactile |
 |---|---|---|
+| Passer l'introduction | une touche, puis encore une (ou Échap) | toucher l'écran, puis « Passer » |
 | Marcher | ZQSD ou flèches | manche en bas à gauche |
 | Courir | Maj | manche poussé à fond |
 | Sauter | Espace | |
@@ -43,7 +44,7 @@ pour récupérer les images et les modèles).
 | Voir la scène depuis le public | V | « Vue du public » |
 | Poser l'instrument | Échap | « Poser l'instrument » |
 
-Le personnage se choisit à l'entrée, et se change dans le menu en haut à droite. La voix n'existe pas encore.
+Le personnage se choisit à l'entrée, et se change dans le menu en haut à droite. L'introduction se revoit dans ce même menu. La voix n'existe pas encore.
 
 ## Jouer ensemble
 
@@ -52,6 +53,24 @@ Un joueur ouvre un salon et donne son code de cinq caractères (par Internet, gr
 
 La danse à deux n'est pas envoyée image par image : chaque jeu reçoit un numéro et une heure de départ, et calcule la
 même valse au même moment (`scripts/choregraphie.gd`, `scripts/duo.gd`).
+
+## L'introduction
+
+La première fois qu'on lance le jeu, un film d'une minute et demie : on ouvre les yeux sur la Grande Place, un papillon
+d'or nous mène au château, la reine Niham nous souhaite la bienvenue, et une tenue papillon, trois pièces et une lettre
+nous attendent dans le jardin d'hiver. On prend la lettre, l'image s'arrête, le jeu commence.
+
+`videos/ouverture.ogv` est joué par `scripts/ouverture.gd`. Tout le film est fabriqué dans le projet, par `outils/film/` :
+
+- `scenario.gd` : les plans, leur durée, les paroles. `plans.gd` : la mise en scène ; `scene.gd` : ce qu'ils ont en commun.
+- `objectif.gd` : l'objectif de cinéma. Chaque image est la moyenne de 16 à 28 prises (flou de mouvement, mise au point,
+  ombres douces). `film.gd` calcule les images d'un plan.
+- `partition.gd` : la musique, note à note, sur le thème de la boîte à musique du jeu. `luthier_film.gd` fabrique les
+  cordes, le chœur, les cors et les bruits ; `bande.gd` les joue.
+- `monter.gd` : fondus, paupières, couleurs, paroles, titre. Godot enregistre l'image et le son.
+
+Les modèles très détaillés (`outils/film/modeles/`) ne servent qu'à fabriquer le film et ne sont pas dans le dépôt : ils
+se refont avec `alleger.gd`, `greffer.gd`, `visage.gd`, `main.gd`, `tenue.gd` et `peindre.gd`, à partir des fichiers Meshy.
 
 ## Le Casino LIFE
 

@@ -546,7 +546,7 @@ func _ouvrir_promenades() -> void:
 
 
 func _ouvrir_menu() -> void:
-	_ouvrir_liste_haut("Menu", [["reprendre", "Reprendre"], ["personnage", "Changer de personnage"], ["qualite", "Image : " + Jeu.QUALITES[Jeu.qualite][0]], ["son", "Son : " + ("oui" if Jeu.son else "non")], ["retour", "Revenir à l'entrée"], ["quitter", "Quitter le jeu"]])
+	_ouvrir_liste_haut("Menu", [["reprendre", "Reprendre"], ["personnage", "Changer de personnage"], ["qualite", "Image : " + Jeu.QUALITES[Jeu.qualite][0]], ["son", "Son : " + ("oui" if Jeu.son else "non")], ["retour", "Revenir à l'entrée"], ["film", "Revoir l'introduction"], ["quitter", "Quitter le jeu"]])
 
 
 func _ouvrir_liste_haut(titre: String, choix: Array) -> void:
