@@ -196,10 +196,19 @@ jobs:
           xcrun simctl launch --stdout="$PWD/vues/film.txt" --stderr="$PWD/vues/film_e.txt" "$TEL" "$IDENTIFIANT"
           for s in 1 2 3; do sleep 15; xcrun simctl io "$TEL" screenshot --type=jpeg "vues/film_$s.jpg"; done
           xcrun simctl terminate "$TEL" "$IDENTIFIANT" || echo "::warning::Le jeu s'était arrêté pendant le film."
-          xcrun simctl launch --stdout="$PWD/vues/jeu.txt" --stderr="$PWD/vues/jeu_e.txt" "$TEL" "$IDENTIFIANT" -- --neuf --direct
-          for s in 1 2 3 4 5 6; do sleep 30; xcrun simctl io "$TEL" screenshot --type=jpeg "vues/jeu_$s.jpg"; done
+          # Le premier affichage de la place est très long sans carte graphique : on lui laisse douze minutes, et on note ce
+          # que le jeu est en train de faire (piles d'appels) pour distinguer « lent » de « bloqué ».
+          xcrun simctl launch --stdout="$PWD/vues/jeu.txt" --stderr="$PWD/vues/jeu_e.txt" "$TEL" "$IDENTIFIANT" --verbose --log-file "$PWD/vues/journal.txt" -- --neuf --direct
+          for s in $(seq 1 16); do
+            sleep 45
+            xcrun simctl io "$TEL" screenshot --type=jpeg "vues/jeu_$s.jpg"
+            pid=$(pgrep -x LIFE | head -n 1 || true)
+            [ -n "$pid" ] || { echo "::warning::Le jeu ne tourne plus après $((s * 45)) s."; break; }
+            echo "$s : $(ps -o %cpu=,rss=,time= -p "$pid")" >> vues/charge.txt
+            case $s in 2|6|12) sample "$pid" 3 -file "$PWD/vues/pile_$s.txt" > /dev/null 2>&1 || true ;; esac
+          done
           xcrun simctl terminate "$TEL" "$IDENTIFIANT" || echo "::warning::Le jeu s'était arrêté tout seul."
-          cat vues/film.txt vues/film_e.txt vues/jeu.txt vues/jeu_e.txt | grep -E "ERROR|error|SHADER|rror" | sort | uniq -c | head -n 40 > vues/erreurs.txt || true
+          cat vues/film.txt vues/film_e.txt vues/jeu.txt vues/jeu_e.txt vues/journal.txt | grep -E "ERROR|error|SHADER|rror" | sort | uniq -c | head -n 40 > vues/erreurs.txt || true
           ls -la vues ~/Library/Logs/DiagnosticReports 2>/dev/null || true
           cp ~/Library/Logs/DiagnosticReports/LIFE* vues/ 2>/dev/null || true
 
