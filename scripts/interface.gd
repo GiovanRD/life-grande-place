@@ -386,6 +386,7 @@ func bulle(qui: Node3D, texte: String, hauteur := 2.15, duree := 5.0) -> void:
 	var l := Cadre.texte(texte, 18, Cadre.CREME, true)
 	var large := minf(Cadre.police().get_string_size(texte, HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x + 4.0, 300.0)
 	var h := Cadre.police().get_multiline_string_size(texte, HORIZONTAL_ALIGNMENT_CENTER, large, 18).y
+	h += 3.0 * maxf(roundf(h / Cadre.police().get_height(18)) - 1.0, 0.0)          # l'écart entre les lignes
 	var c := Cadre.creer(Rect2(0, 0, large + 34, h + 20), 18.0)
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	l.position = Vector2(17, 9)
@@ -522,6 +523,8 @@ func _ouvrir_interactions() -> void:
 		choix.push_front(["instrument", "Jouer d'un instrument…"])
 	elif lieu.id == "chateau":
 		choix.push_front(["trone", "Monter sur le trône"])
+	elif lieu.id == "lac":
+		choix.push_front(["pecher", "Pêcher au bord du lac"])
 	elif lieu.id == "viperia":
 		choix.push_front(["chaudron", "Mélanger une potion"])
 	elif lieu.id == "psykoria":

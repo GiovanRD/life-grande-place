@@ -118,6 +118,12 @@ func bruit(nom: String, volume := 0.0) -> void:
 			_jouer(n, 3.0 + volume)
 			await get_tree().create_timer(0.075).timeout
 		return
+	if nom in ["mord", "bien", "parfait", "manque", "sortie_douce"]:      # la pêche
+		var notes: Array = {"mord": [31, 36, 31], "bien": [19], "parfait": [24, 31], "manque": [1], "sortie_douce": [12, 16, 19]}[nom]
+		for n: int in notes:
+			_jouer(n, volume + 4.0)
+			await get_tree().create_timer(0.07).timeout
+		return
 	if nom == "sacre":                                      # quelqu'un monte sur le trône
 		for accord: Array in [[0, 12, 0.22], [0, 12, 0.11], [4, 16, 0.11], [7, 19, 0.34], [4, 16, 0.17], [12, 24, 0.5]]:
 			_jouer(accord[0], 2.0 + volume)
@@ -166,6 +172,9 @@ func _faire_bruits() -> void:
 	_bruits["levier"] = _choc(0.24, [210.0, 540.0], 24.0, 0.35, 0.70, 0.11)
 	_bruits["plouf"] = _choc(0.34, [150.0, 92.0], 13.0, 0.50, 0.85, 0.10)
 	_bruits["glou"] = _bulle()
+	_bruits["fouet"] = _choc(0.26, [95.0], 11.0, 0.94, 0.75, 0.0)
+	_bruits["sortie"] = _choc(0.55, [190.0, 120.0], 7.5, 0.72, 0.95, 0.13)
+	_bruits["moulinet"] = _choc(0.20, [1250.0, 2100.0], 38.0, 0.22, 0.42, 0.055)
 	_bruits["souffle"] = _souffle()
 	_bille = AudioStreamPlayer.new()
 	_bille.stream = _roulement()

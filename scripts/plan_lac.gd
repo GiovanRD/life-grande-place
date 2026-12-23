@@ -63,6 +63,16 @@ const PORTAIL := Vector2(-9.6, 45.6)
 const VIPERIA := Vector2(-24.8, 29.3)
 const VIPERIA_LACET := 140.0
 
+## Les coins de pêche, des pontons larges posés sur la rive : direction (degrés), et de combien le ponton s'élargit à gauche
+## pour le pêcheur du lac. Tous regardent la statue. Leurs noms et leurs poissons sont dans Poissons.
+const PECHE: Array[Vector2] = [Vector2(17.0, 1.5), Vector2(78.0, 0.0), Vector2(160.0, 0.0), Vector2(-52.0, 0.0)]
+const PECHE_H := 0.36
+const PECHE_DEMI := 2.2              # demi-largeur
+const PECHE_AVANCE := 2.0            # sur l'eau
+const PECHE_ARRIERE := 1.75          # sur la rive, jusqu'à l'allée
+const PECHE_PLACES: Array[float] = [0.0, 1.5, -1.5]                  # de côté : la gauche du pêcheur est positive
+const PECHE_GARDIEN := 3.0           # la place du pêcheur du lac, au premier coin
+
 ## Nénuphars : x, z, taille, fleur ou non.
 const LOTUS: Array[Vector4] = [
 	Vector4(-6.0, 35.70, 0.24, 1), Vector4(-6.42, 35.92, 0.22, 0), Vector4(-5.55, 35.80, 0.22, 0), Vector4(-5.85, 36.15, 0.20, 0), Vector4(-6.3, 35.45, 0.20, 0), Vector4(-5.65, 35.45, 0.20, 0),
@@ -131,6 +141,18 @@ static func terrain(a: float, e: float) -> float:
 	return plat + smoothstep(6.0, 34.0, e) * (1.2 + 2.4 * fond) + smoothstep(26.0, 100.0, e) * (3.0 + 3.0 * fond + 15.0 * chateau)
 
 
+## Le repère d'un coin de pêche : l'origine est au bord de l'eau (y = 0), +Z va vers le large, +X est la gauche du pêcheur.
+static func peche(i: int) -> Transform3D:
+	var a := deg_to_rad(PECHE[i].x)
+	var p := sur_la_rive(a)
+	return Transform3D(Basis(Vector3.UP, a + PI), Vector3(p.x, 0, p.y))
+
+
+## Où se tient un pêcheur, face au large.
+static func place_de_peche(i: int, cote: float) -> Vector3:
+	return peche(i) * Vector3(cote, PECHE_H, PECHE_AVANCE - 0.55)
+
+
 ## D'où part, sur l'allée, le sentier de l'arche à la lune.
 static func vers_viperia() -> Vector2:
 	return sur_la_rive(atan2(VIPERIA.x, VIPERIA.y) + 0.012, ALLEE_RECUL)
@@ -181,6 +203,12 @@ static func bandes() -> Array[Dictionary]:
 	r.append({"nom": "piste", "points": PackedVector3Array([_h(PISTE, PISTE_H)]), "demi": PISTE_R - 0.3})
 	r.append({"nom": "acces", "points": PackedVector3Array([_h(PORTAIL, ALLEE_H), _h(sur_la_rive(deg_to_rad(-11.0), ALLEE_RECUL), ALLEE_H)]), "demi": 1.1})
 	r.append({"nom": "acces", "points": PackedVector3Array([_h(VIPERIA, ALLEE_H), _h(vers_viperia(), ALLEE_H)]), "demi": 0.95})
+	for i in PECHE.size():                      # des planches côte à côte : le bout du ponton est droit
+		var repere := peche(i)
+		var large := PECHE_DEMI + PECHE[i].y
+		for k in 5 + int(PECHE[i].y / 0.75):
+			var x := large - 0.70 - 0.75 * k
+			r.append({"nom": "peche", "points": PackedVector3Array([repere * Vector3(x, ALLEE_H, -2.7), repere * Vector3(x, PECHE_H, -PECHE_ARRIERE), repere * Vector3(x, PECHE_H, PECHE_AVANCE - 0.95)]), "demi": 0.5})
 	return r
 
 

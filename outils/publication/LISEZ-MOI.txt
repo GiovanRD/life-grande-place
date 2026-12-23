@@ -13,6 +13,14 @@ Marcher : ZQSD ou les flèches. Courir : Maj. Sauter : Espace. Regarder : glisse
 LE LAC AU PAPILLON
 Passe sous l'arche fleurie de la place, ou choisis-le dans le bouton Promenades.
 
+PÊCHER AU LAC
+Monte sur un des quatre pontons, puis touche G (ou Interactions, « Pêcher au bord du lac »). Barnabé te prête une canne et dix appâts.
+- Lance avec Espace (ou le gros bouton). Quand un « ! » apparaît, appuie vite. Plus il y a de « ! », plus le poisson est gros.
+- Puis tire quand le poisson passe dans le vert ; en plein milieu, c'est un coup Parfait. Trois hameçons perdus, et il s'en va.
+- Au comptoir : cannes et appâts, contre des pièces ou des poissons. Le carnet garde tes prises et tes records.
+- Avec tes amis du salon : chacun sa place sur le ponton, et le concours de la plus belle prise.
+- Pour partir : Échap ou « Ranger la canne ».
+
 LE CASINO LIFE
 Passe les portes d'or au fond du jardin de la place, ou choisis-le dans le bouton Promenades.
 Approche-toi d'une table ou d'une machine à sous, puis touche G (ou le bouton « Jouer… »).

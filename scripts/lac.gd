@@ -78,6 +78,15 @@ func _relever_obstacles() -> void:
 	for x: float in [-1.55, 1.55]:
 		var d := Vector2(cos(PI - 0.36), -sin(PI - 0.36)) * x
 		obstacles.append(Vector3(PlanLac.PORTAIL.x + d.x, PlanLac.PORTAIL.y + d.y, 0.40))
+	for i in PlanLac.PECHE.size():                        # l'enseigne de chaque ponton, le tonneau et les caisses du premier
+		var repere := PlanLac.peche(i)
+		var g := PlanLac.PECHE_DEMI + PlanLac.PECHE[i].y
+		var gros: Array[Vector3] = [Vector3(-PlanLac.PECHE_DEMI - 0.30, 0.35 - PlanLac.PECHE_ARRIERE, 0.16)]
+		if i == 0:
+			gros.append_array([Vector3(g - 0.42, -1.25, 0.30), Vector3(g - 1.10, -1.35, 0.42)])
+		for o in gros:
+			var q := repere * Vector3(o.x, 0, o.y)
+			obstacles.append(Vector3(q.x, q.z, o.z))
 	for x: float in [-1.28, 1.28]:                        # l'arche à la lune
 		var a := deg_to_rad(PlanLac.VIPERIA_LACET)
 		obstacles.append(Vector3(PlanLac.VIPERIA.x + cos(a) * x, PlanLac.VIPERIA.y - sin(a) * x, 0.36))
@@ -159,6 +168,27 @@ func _ready() -> void:
 	_faire_papillons(PlanLac.PAPILLONS)
 	add_child(LieuDeNuit.fenetre(Transform3D(Basis(Vector3.UP, deg_to_rad(PlanLac.VIPERIA_LACET)), Vector3(PlanLac.VIPERIA.x, PlanLac.ALLEE_H, PlanLac.VIPERIA.y)), "apercu_viperia", Color(0.72, 0.38, 1.0), 1.25))
 	_faire_lumieres()
+	_ecrire_enseignes()
+
+
+## Sous le poisson d'or de chaque ponton : son nom et le niveau conseillé, lisibles depuis l'allée.
+func _ecrire_enseignes() -> void:
+	for i in PlanLac.PECHE.size():
+		var l := Label3D.new()
+		l.text = "%s\nniveau %d" % [Poissons.COINS[i]["nom"], Poissons.COINS[i]["niveau"]]
+		l.font = Cadre.police()
+		l.font_size = 40
+		l.line_spacing = -6.0
+		l.outline_size = 10
+		l.pixel_size = 0.00185
+		l.modulate = Color("ffe2ac")
+		l.outline_modulate = Color(0.16, 0.06, 0.10, 0.9)
+		l.shaded = false
+		l.double_sided = false
+		l.layers = COUCHE_SANS_REFLET
+		l.visibility_range_end = 22.0
+		l.transform = PlanLac.peche(i) * Transform3D(Basis(Vector3.UP, PI), Vector3(-PlanLac.PECHE_DEMI + 0.34, PlanLac.PECHE_H + 1.31, 0.35 - PlanLac.PECHE_ARRIERE - 0.032))
+		add_child(l)
 
 
 func _process(d: float) -> void:

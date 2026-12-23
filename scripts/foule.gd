@@ -85,6 +85,16 @@ const PHRASES := {
 }
 ## Ceux qui ont un nom, et ce qu'ils disent.
 const PAROLES := {
+	"Barnabé": [
+		"Chut… ils entendent tout, là-dessous.",
+		"Dans le vert, c'est bien. En plein milieu, c'est du grand art.",
+		"Le poisson bouge trop vite ? Une canne Héron, et il se calme.",
+		"Les gros mordent mieux au vairon d'argent. Je ne vous ai rien dit.",
+		"Au coin de la lune, l'eau est violette. Les poissons aussi, d'ailleurs.",
+		"Trois « ! » ? Alors là, accrochez-vous.",
+		"J'ai sorti un silure plus grand que moi. Enfin… presque sorti.",
+		"Apportez-moi vos poissons : je les échange contre du bon matériel.",
+	],
 	"Ajjumma": [
 		"Assieds-toi, j'ai fait à manger pour tout Psykoria.",
 		"T'as une petite mine, toi. Un bol, et on n'en parle plus.",
@@ -124,6 +134,7 @@ var joueur: Node3D                         # celui que les habitants suivent des
 var habitants: Array[Habitant] = []
 var croupiers := {}                        # au casino : jeu -> celui qui tient la table
 var gardiens: Array[Habitant] = []         # à Vipéria : ceux du chaudron
+var pecheur: Habitant                      # au lac : Barnabé, au premier ponton
 var musiciens := {}                        # au théâtre : numéro de l'instrument -> celui qui en joue
 
 var _bals: Array[Dictionary] = []          # couples d'habitants : a, b, piste, danse, temps, graine
@@ -215,6 +226,9 @@ func _peupler_lac() -> void:
 	_promenade(allee, false, 14, 1.2, 0.90)
 	_promenade(allee, true, 26, 0.8, 0.30)
 	_promenade(_aller_retour(), true, 28, 0.78, 0.35)
+	pecheur = _debout(PlanLac.place_de_peche(0, PlanLac.PECHE_GARDIEN), false, 9, rad_to_deg(PlanLac.peche(0).basis.get_euler().y), Color("4a3524"))
+	pecheur.nom = "Barnabé"
+	ChapeauDePaille.mettre(pecheur)
 
 
 func _ici(p: Vector2) -> Vector3:

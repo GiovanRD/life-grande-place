@@ -56,6 +56,9 @@ func batir(atelier: Fabrique) -> void:
 	arche(f, Vector3(PlanLac.PORTAIL.x, PlanLac.ALLEE_H, PlanLac.PORTAIL.y), PI - 0.36, alea, "feuillage_lac")
 	f.section = "sentier_lune"
 	_vers_viperia()
+	f.section = "peche"
+	for i in PlanLac.PECHE.size():
+		_coin_de_peche(i)
 
 
 # --- Outils -----------------------------------------------------------------------------------------------------------------
@@ -233,7 +236,8 @@ func _rive() -> void:
 		if _pres_du_ponton(p, 1.5):
 			continue
 		var r := alea.randf_range(0.20, 0.52)
-		_galbe("galet", Vector3(p.x, r * 0.22, p.y), Basis(Vector3.UP, alea.randf() * TAU), Vector3(r * 1.25, r * 0.85, r), 0.9, 7, 5, 0.13)
+		var bas := r * 0.22 if not _sur_un_coin(p, 0.25) else -2.0            # sous un ponton de pêche, il reste au fond
+		_galbe("galet", Vector3(p.x, bas, p.y), Basis(Vector3.UP, alea.randf() * TAU), Vector3(r * 1.25, r * 0.85, r), 0.9, 7, 5, 0.13)
 	for k in 34:
 		var a := TAU * (k + 0.5) / 34.0
 		var p := PlanLac.sur_la_rive(a, PlanLac.ALLEE_RECUL + (1.75 if k % 2 else -1.7))
@@ -266,7 +270,7 @@ func _bords_fleuris() -> void:
 			continue
 		var t := alea.randf_range(0.55, 1.0) * (1.25 if cote > 0.0 else 0.8)
 		var vers := Vector3(-p.x, 0, -p.y).normalized()
-		if _sur_le_sentier(p, 1.25):
+		if _sur_le_sentier(p, 1.25) or _sur_un_coin(p, 0.25):
 			t = 0.0                         # rien n'y pousse (et le hasard du reste ne change pas)
 		_carte(Vector3(p.x, PlanLac.terrain(a, e) + t * 0.36, p.y), t, vers * 0.5 + Vector3(0, 0.8, 0), 2, alea.randf_range(-0.2, 0.2), vers + _au_hasard(0.7) * Vector3(1, 0.15, 1), 1.0, alea.randf_range(0.5, 1.1))
 	for k in 420:        # verdure sombre derrière les fleurs
@@ -277,7 +281,7 @@ func _bords_fleuris() -> void:
 			continue
 		var t := alea.randf_range(1.0, 2.0)
 		var vers := Vector3(-p.x, 0, -p.y).normalized()
-		if _sur_le_sentier(p, 1.7):
+		if _sur_le_sentier(p, 1.7) or _sur_un_coin(p, 0.5):
 			t = 0.0
 		_carte(Vector3(p.x, PlanLac.terrain(a, e) + t * 0.34, p.y), t, vers * 0.4 + Vector3(0, 0.7, 0), 3, alea.randf() * TAU, vers + _au_hasard(0.5), 0.6, alea.randf_range(0.7, 1.2))
 
@@ -1102,6 +1106,125 @@ func _vers_viperia() -> void:
 		var s := 1.0 if k % 2 else -1.0
 		var q := PlanLac.VIPERIA + cote * s * alea.randf_range(1.75, 2.2) - axe * alea.randf_range(-0.3, 1.2)
 		ChantierViperia.champignon(f, Vector3(q.x, PlanLac.ALLEE_H, q.y), alea.randf_range(0.30, 0.52), 0.24, alea)
+
+
+# --- Les coins de pêche ---------------------------------------------------------------------------------------------------------
+
+func _sur_un_coin(p: Vector2, marge: float) -> bool:
+	for i in PlanLac.PECHE.size():
+		var q := PlanLac.peche(i).affine_inverse() * Vector3(p.x, 0, p.y)
+		if q.x > -PlanLac.PECHE_DEMI - 0.55 - marge and q.x < PlanLac.PECHE_DEMI + PlanLac.PECHE[i].y + marge and q.z > -PlanLac.PECHE_ARRIERE - 0.4 and q.z < PlanLac.PECHE_AVANCE + marge:
+			return true
+	return false
+
+
+## Un ponton large et bas, ses poteaux encordés, l'enseigne au poisson d'or et de quoi pêcher.
+func _coin_de_peche(i: int) -> void:
+	var repere := PlanLac.peche(i)
+	var g := PlanLac.PECHE_DEMI + PlanLac.PECHE[i].y
+	var d := -PlanLac.PECHE_DEMI
+	var av := PlanLac.PECHE_AVANCE
+	var ar := -PlanLac.PECHE_ARRIERE
+	var h := PlanLac.PECHE_H
+	f.pose = repere
+	f.nappe("planches", func(u: float, v: float) -> Vector3: return Vector3(lerpf(d, g, v), h, lerpf(ar, av, u)), 12, int((g - d) / 0.35), Vector2(av - ar, g - d), Vector3.UP)
+	var tour_ := PackedVector3Array()
+	for q: Vector2 in [Vector2(d, ar), Vector2(d, av), Vector2(g, av), Vector2(g, ar)]:
+		tour_.append(Vector3(q.x, h, q.y))
+	for k in 3:
+		var bord := PackedVector3Array()
+		for j in 9:
+			bord.append(tour_[k].lerp(tour_[k + 1], j / 8.0))
+		f.moulure("bois", bord, Fabrique.rect(0.14, 0.12, 0, -0.03), Vector3.UP)
+		f.moulure("bois", bord, Fabrique.rect(0.08, 0.40, 0, -0.24), Vector3.UP)
+	for x: float in [d + 0.35, (d + g) * 0.5, g - 0.35]:       # pilotis
+		for z: float in [0.5, av - 0.2]:
+			f.tour("bois", Vector3(x, -1.3, z), PackedVector2Array([Vector2(0.10, 0), Vector2(0.10, 1.6)]), 7)
+	# De chaque côté, trois poteaux et leurs cordages ; le large reste ouvert.
+	for x: float in [d + 0.05, g - 0.05]:
+		var avant := Vector3.INF
+		for z: float in [av - 0.06, 0.55, -0.85]:
+			var p := Vector3(x, h, z)
+			f.tour("bois", p + Vector3(0, -0.5, 0), PackedVector2Array([Vector2(0.072, 0), Vector2(0.066, 1.14), Vector2(0.105, 1.15), Vector2(0.105, 1.19), Vector2(0.0, 1.195)]), 8)
+			f.tour("or", p + Vector3(0, 0.69, 0), PackedVector2Array([Vector2(0.075, 0), Vector2(0.075, 0.018), Vector2(0.030, 0.045), Vector2(0.0, 0.15)]), 8)
+			for y: float in [0.10, 0.54]:
+				f.tour("or", p + Vector3(0, y, 0), PackedVector2Array([Vector2(0.074, 0), Vector2(0.086, 0.015), Vector2(0.074, 0.03)]), 8)
+			if avant != Vector3.INF:
+				for y: float in [0.56, 0.28]:
+					var corde := PackedVector3Array()
+					for j in 9:
+						var t := j / 8.0
+						corde.append(avant.lerp(p, t) + Vector3(0, y - 0.17 * sin(PI * t), 0))
+					f.moulure("corde", corde, Fabrique.rond(0.016, 5), Vector3.UP)
+			avant = p
+	_enseigne_de_peche(Vector3(d - 0.30, h - 0.05, ar + 0.35))
+	_seau(Vector3(d + 0.42, h, -0.55), 1.0)
+	if i == 0:                                                 # le coin du pêcheur du lac : ses cannes et ses caisses d'appâts
+		_tonneau_de_cannes(Vector3(g - 0.42, h, -1.25))
+		f.boite("bois", Vector3(g - 1.10, h + 0.17, -1.35), Vector3(0.62, 0.34, 0.42), 0.5)
+		f.boite("bois", Vector3(g - 1.14, h + 0.42, -1.33), Vector3(0.44, 0.16, 0.32), 0.5)
+		_seau(Vector3(g - 0.38, h, -0.55), 0.85)
+	elif i == 3:                                               # la lune de Vipéria déborde jusqu'ici
+		for k in 7:
+			var s := -1.0 if k % 2 else 1.0
+			var x := g + 0.25 + 0.55 * alea.randf() if s > 0.0 else d - 0.75 - 0.5 * alea.randf()
+			var q := repere * Vector3(x, 0, ar + 0.35 + 1.0 * alea.randf())
+			f.pose = Transform3D.IDENTITY
+			var a := atan2(q.x, q.z)
+			var e := Vector2(q.x, q.z).length() - PlanLac.rive(a)
+			ChantierViperia.champignon(f, Vector3(q.x, PlanLac.terrain(a, e) - 0.02, q.z), alea.randf_range(0.26, 0.48), 0.22, alea)
+			f.pose = repere
+		f.lampe(Vector3(0, 0.9, 0.9), Color(0.62, 0.42, 1.0) * 2.6, 5.0)
+	f.pose = Transform3D.IDENTITY
+	_lanterne(repere * Vector3(g - 0.32, h, av - 0.36), 0.50, repere.basis.get_euler().y)
+	if i != 0:
+		_lanterne(repere * Vector3(d + 0.32, h, av - 0.36), 0.42, repere.basis.get_euler().y)
+
+
+## L'enseigne : un poteau, une potence, et un poisson d'or sur sa planche.
+func _enseigne_de_peche(p: Vector3) -> void:
+	f.tour("bois", p, PackedVector2Array([Vector2(0.10, 0), Vector2(0.075, 0.10), Vector2(0.066, 2.32), Vector2(0.10, 2.34), Vector2(0.10, 2.40), Vector2(0.03, 2.50), Vector2(0.0, 2.52)]), 9)
+	for y: float in [0.16, 1.42, 2.22]:
+		f.tour("or", p + Vector3(0, y, 0), PackedVector2Array([Vector2(0.074, 0), Vector2(0.090, 0.02), Vector2(0.074, 0.04)]), 9)
+	f.moulure("bois", PackedVector3Array([p + Vector3(-0.12, 2.14, 0), p + Vector3(0.52, 2.14, 0), p + Vector3(1.16, 2.14, 0)]), Fabrique.rect(0.07, 0.08), Vector3.UP)
+	f.moulure("bois", PackedVector3Array([p + Vector3(0.03, 1.72, 0), p + Vector3(0.40, 2.12, 0)]), Fabrique.rect(0.05, 0.05), Vector3.BACK)
+	var c := p + Vector3(0.64, 1.72, 0)
+	for x: float in [-0.36, 0.36]:
+		f.moulure("or", PackedVector3Array([c + Vector3(x, 0.24, 0), c + Vector3(x, 0.40, 0)]), Fabrique.rond(0.011, 4), Vector3.RIGHT)
+	f.boite("bois", c, Vector3(0.94, 0.48, 0.05), 0.24, true)
+	f.boite("bois", c + Vector3(0, -0.36, 0), Vector3(0.90, 0.20, 0.04), 0.24, true)                # dessous, le nom du coin (voir Lac)
+	for x: float in [-0.34, 0.34]:
+		f.moulure("or", PackedVector3Array([c + Vector3(x, -0.27, 0), c + Vector3(x, -0.23, 0)]), Fabrique.rond(0.008, 4), Vector3.RIGHT)
+	for s: float in [-1.0, 1.0]:
+		f.nappe("laiton", func(u: float, v: float) -> Vector3:
+			var haut := 0.142 * pow(sin(PI * pow(clampf(u / 0.80, 0.0, 1.0), 0.72)), 0.85) + 0.022 * smoothstep(0.55, 0.78, u) + 0.120 * smoothstep(0.78, 1.0, u)
+			var w := v * 2.0 - 1.0
+			return c + Vector3(lerpf(-0.37, 0.37, u) + (0.05 * (1.0 - absf(w)) * -smoothstep(0.80, 1.0, u)), haut * w, s * (0.030 + 0.030 * sqrt(maxf(1.0 - w * w, 0.0)) * (1.0 - smoothstep(0.7, 0.95, u) * 0.8))), 26, 8, Vector2(0.7, 0.3), Vector3(0, 0, s))
+		f.tour("ecorce", c + Vector3(-0.27, 0.012, s * 0.050), PackedVector2Array([Vector2(0.018, 0.0), Vector2(0.014, 0.012), Vector2(0.0, 0.016)]), 6)
+	f.lampe(c + Vector3(0, 0.1, -0.7), Color(1.0, 0.66, 0.34) * 1.7, 2.6)
+
+
+func _seau(p: Vector3, t: float) -> void:
+	f.tour("bois", p, PackedVector2Array([Vector2(0.115, 0) * t, Vector2(0.155, 0.27) * t, Vector2(0.140, 0.27) * t, Vector2(0.125, 0.19) * t, Vector2(0.0, 0.19) * t]), 12)
+	for y: float in [0.05, 0.21]:
+		f.tour("laiton", p + Vector3(0, y * t, 0), PackedVector2Array([Vector2(0.118 + 0.148 * y, 0) * t, Vector2(0.131 + 0.148 * y, 0.012) * t, Vector2(0.122 + 0.148 * y, 0.024) * t]), 12)
+	var anse := PackedVector3Array()
+	for k in 9:
+		var a := PI * k / 8.0
+		anse.append(p + Vector3(cos(a) * 0.150, 0.26 + sin(a) * 0.14, 0.03 * sin(a)) * t)
+	f.moulure("laiton", anse, Fabrique.rond(0.007, 4), Vector3.BACK)
+
+
+func _tonneau_de_cannes(p: Vector3) -> void:
+	f.tour("bois", p, PackedVector2Array([Vector2(0.20, 0), Vector2(0.255, 0.18), Vector2(0.265, 0.32), Vector2(0.255, 0.46), Vector2(0.21, 0.64), Vector2(0.185, 0.64), Vector2(0.20, 0.54), Vector2(0.0, 0.54)]), 14, true)
+	for y: float in [0.09, 0.50]:
+		f.tour("laiton", p + Vector3(0, y, 0), PackedVector2Array([Vector2(0.236, 0), Vector2(0.258, 0.02), Vector2(0.250, 0.05)]), 14)
+	for k in 4:
+		var a := 0.7 + k * 1.7
+		var pied := p + Vector3(sin(a) * 0.09, 0.5, cos(a) * 0.09)
+		var bout := pied + Vector3(sin(a) * 0.34, 1.75 + 0.14 * (k % 3), cos(a) * 0.20 - 0.05)
+		f.moulure("bois", PackedVector3Array([pied, pied.lerp(bout, 0.5) + Vector3(0, 0.03, 0), bout]), Fabrique.rond(0.011, 5), Vector3.RIGHT, false, PackedFloat32Array([1.2, 0.8, 0.35]))
+		f.tour("laiton", pied.lerp(bout, 0.12), PackedVector2Array([Vector2(0.016, 0), Vector2(0.026, 0.02), Vector2(0.016, 0.04)]), 6)
 
 
 ## L'arche fleurie qui relie les deux lieux. Sert aussi sur la Grande Place.

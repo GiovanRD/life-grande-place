@@ -19,6 +19,7 @@ extends SceneTree
 ##   … passages : du lac à la forêt à pied, puis le portail caché, Psykoria, et retour
 ##   avec --lieu viperia en plus : viperia (le lieu, la carte, les chemins), chaudron (mélanger, le grimoire), sorts (tous les
 ##   effets, un par un), chaudron2 (la même potion, à deux) ; avec --lieu psykoria : psykoria (le village, la cantine)
+##   avec --lieu lac en plus : peche (un poisson du lancer à la prise, le comptoir, le carnet), peche2 (à deux, le concours)
 
 var _jeu: Jeu
 var _dossier := ""
@@ -67,6 +68,8 @@ func _t() -> void:
 		"chaudron2": await _chaudron_a_deux()
 		"psykoria": await _psykoria()
 		"passages": await _passages()
+		"peche": await _peche()
+		"peche2": await _peche_a_deux()
 	print("---- ", _n, " vérifications, ", _fautes, " défaut(s)")
 	quit(0 if _fautes == 0 else 1)
 
@@ -1737,3 +1740,236 @@ func _chaudron_a_deux() -> void:
 	b.reseau.quitter()
 	await _attendre(0.6)
 	_verifier(b.marmite.etat["dans"].is_empty() and b.marmite.fait_foi(), "partie, elle a son propre chaudron")
+
+
+# --- La pêche -----------------------------------------------------------------------------------------------------------------------------
+
+## Tire dans le vert (ou en plein milieu) dès que le poisson y passe, jusqu'à la fin du combat.
+func _se_battre(bord: AuBord, pres := 0.03, limite := 40.0) -> bool:
+	var l := bord.lutte
+	var fin := Time.get_ticks_msec() + limite * 1000.0
+	while l.etape == Lutte.Etape.COMBAT and Time.get_ticks_msec() < fin:
+		if l.a_portee() and absf(l.position - l.centre) < maxf(pres, l.vite * 0.03):
+			bord.agir()
+		await process_frame
+	return l.etape == Lutte.Etape.PRISE
+
+
+func _peche() -> void:
+	await _lancer(true)
+	CarnetDePeche.effacer()
+	var j := _jeu.joueur
+	var bord := _jeu.bord
+	j._raccord = 1.0
+	_verifier(bord != null and _jeu.foule.pecheur != null, "le lac a ses pontons et son pêcheur")
+	for i in PlanLac.PECHE.size():
+		var p := AuBord.ou(i, 0)
+		_verifier(absf(_jeu.lieu.sol(Vector2(p.x, p.z)) - PlanLac.PECHE_H) < 0.02, "on tient debout sur le ponton %d (%.2f)" % [i, _jeu.lieu.sol(Vector2(p.x, p.z))])
+	j.position = PlanLac.peche(0) * Vector3(0.4, PlanLac.PECHE_H, -0.9)
+	j.lacet = AuBord._angle(0) - PI
+	await _attendre(0.8)
+	_verifier(_jeu.interface._texte_propose.begins_with("Pêcher ici"), "sur le ponton, on propose de pêcher")
+	await _photo("peche_ponton")
+	await _touche(KEY_G)
+	_verifier(await _jusqua(func() -> bool: return bord.installe, 8.0), "on s'installe")
+	var l := bord.lutte
+	l.alea.seed = 3
+	bord._alea.seed = 11
+	await _attendre(1.4)
+	_verifier(j.ecart_de_dos() < 1.0, "vu de dos (%d°)" % rad_to_deg(j.ecart_de_dos()))
+	await _photo("peche_ecran")
+	await _poids("au ponton")
+	var e := bord.ecran
+	for v: String in ["cannes", "appats", "comptoir", "carnet", "regles"]:
+		e.ouvrir(v)
+		await _attendre(0.3)
+		await _photo("peche_" + v)
+	e.fermer_volet()
+	# Un poisson, du lancer à la prise.
+	var appats := CarnetDePeche.reste_appat()
+	await _touche(KEY_SPACE)
+	_verifier(l.etape == Lutte.Etape.LANCER, "Espace lance la ligne")
+	l.espece = 4
+	l.taille = 52.0
+	await _attendre(0.4)
+	await _photo("peche_lancer")
+	_verifier(await _jusqua(func() -> bool: return l.etape == Lutte.Etape.ATTENTE, 3.0), "le flotteur touche l'eau")
+	await _attendre(1.2)
+	await _photo("peche_attente")
+	_verifier(await _jusqua(func() -> bool: return l.etape == Lutte.Etape.TOUCHE, 7.0), "ça mord")
+	await _attendre(0.35)
+	await _photo("peche_touche")
+	await _touche(KEY_SPACE)
+	_verifier(l.etape == Lutte.Etape.COMBAT, "on ferre")
+	await _attendre(0.5)
+	await _photo("peche_combat")
+	bord.agir()
+	_verifier(l.dernier >= 0, "un coup compte (%d)" % l.dernier)
+	await _attendre(0.12)
+	await _photo("peche_coup")
+	l.fuite = 0.0
+	var pris := await _se_battre(bord)
+	if not pris:                                           # la chance s'en mêle : on recommence, sans fuite possible
+		print("  il s'est échappé, on recommence")
+	_verifier(pris, "le poisson est sorti de l'eau (%d hameçons)" % l.hamecons)
+	await _attendre(0.30)
+	await _photo("peche_sortie")
+	await _attendre(1.3)
+	await _photo("peche_prise")
+	_verifier(CarnetDePeche.prises.has(4) and CarnetDePeche.panier == [0, 1, 0] and CarnetDePeche.reste_appat() == appats, "il est dans le carnet et dans le panier, l'appât est gardé")
+	_verifier(CarnetDePeche.experience == 13, "13 points d'expérience")
+	# Relancer d'un bouton, puis laisser filer : l'appât est perdu.
+	bord.agir()
+	_verifier(l.etape == Lutte.Etape.LANCER, "on relance aussitôt")
+	await _jusqua(func() -> bool: return l.etape == Lutte.Etape.TOUCHE, 9.0)
+	_verifier(await _jusqua(func() -> bool: return l.etape == Lutte.Etape.PERDU, 4.0) and l.trop_tard, "sans ferrer, il s'en va")
+	await _attendre(0.4)
+	await _photo("peche_perdu")
+	_verifier(CarnetDePeche.reste_appat() == appats - 1, "avec un appât")
+	_verifier(await _jusqua(func() -> bool: return l.etape == Lutte.Etape.REPOS, 4.0), "puis on peut recommencer")
+	# Le comptoir.
+	_jeu.pieces = 2000
+	bord.acheter_appats(1)
+	_verifier(_jeu.pieces == 1900 and CarnetDePeche.appats[1] == 5, "cinq mouches de soie pour 100 pièces")
+	bord.prendre_canne(1)
+	_verifier(_jeu.pieces == 900 and CarnetDePeche.canne == 1, "la canne de roseau est à nous")
+	bord.prendre_canne(2)
+	_verifier(CarnetDePeche.canne == 1, "le Colosse de saule attend le niveau 5")
+	CarnetDePeche.niveau = 5
+	CarnetDePeche.panier = [8, 4, 1]
+	bord.troquer_appats(2)
+	_verifier(CarnetDePeche.panier == [6, 3, 1] and CarnetDePeche.appats[5] == 3, "trois vairons de choix contre trois poissons")
+	bord.prendre_canne(2)
+	_verifier(CarnetDePeche.canne == 2 and CarnetDePeche.panier == [0, 1, 1] and _jeu.pieces == 600, "le Colosse de saule contre des poissons et 300 pièces")
+	bord.vendre(2, 1)
+	_verifier(_jeu.pieces == 820 and CarnetDePeche.panier == [0, 1, 0], "un grand poisson vendu 220 pièces")
+	for k in 27:
+		CarnetDePeche.inscrire(k, Poissons.TOUS[k]["taille"][1] * 0.8 if k < 24 else Poissons.TOUS[k]["taille"][0])
+	e.ouvrir("carnet")
+	e._volet._regarder(23)
+	await _attendre(0.3)
+	await _photo("peche_carnet_plein")
+	e.ouvrir("cannes")
+	await _attendre(0.3)
+	await _photo("peche_cannes2")
+	e.fermer_volet()
+	# Un trésor.
+	l.lancer(CarnetDePeche.qualites(), {"espece": Poissons.PAPILLON, "taille": 16.0})
+	await _jusqua(func() -> bool: return l.etape == Lutte.Etape.TOUCHE, 9.0)
+	await _attendre(0.3)
+	await _photo("peche_tresor_touche")
+	bord.agir()
+	l.fuite = 0.0
+	_verifier(await _se_battre(bord), "un trésor sort de l'eau")
+	_verifier(_jeu.pieces == 1620, "+ 800 pièces")
+	await _attendre(1.5)
+	await _photo("peche_tresor")
+	# Le profil : ce qu'on écrit se relit, ce qui est abîmé est ignoré.
+	var f := ConfigFile.new()
+	CarnetDePeche.garder(f)
+	var avant := [CarnetDePeche.niveau, CarnetDePeche.canne, CarnetDePeche.appats.duplicate(), CarnetDePeche.panier.duplicate(), CarnetDePeche.prises.size()]
+	CarnetDePeche.effacer()
+	CarnetDePeche.lire(f)
+	_verifier([CarnetDePeche.niveau, CarnetDePeche.canne, CarnetDePeche.appats, CarnetDePeche.panier, CarnetDePeche.prises.size()] == avant, "le carnet se relit tel quel")
+	CarnetDePeche.lire(ConfigFile.new())
+	_verifier(CarnetDePeche.niveau == 1 and CarnetDePeche.reste_appat() == 10 and not CarnetDePeche.accueilli, "un profil d'avant la pêche démarre à zéro")
+	f.set_value("peche", "niveau", "x")
+	f.set_value("peche", "appats", [1, 2])
+	f.set_value("peche", "prises", {"koi_papillon": [3, 9999.0]})
+	CarnetDePeche.lire(f)
+	_verifier(CarnetDePeche.niveau == 1 and CarnetDePeche.reste_appat() == 10 and CarnetDePeche.prises.is_empty(), "un carnet abîmé ne casse rien")
+	bord.arreter()
+	_verifier(not bord.occupe(), "on range sa canne")
+	await _attendre(0.5)
+	_jeu.interface.manche.valeur = Vector2(0, -1)
+	var la := j.position
+	await _attendre(1.0)
+	_jeu.interface.manche.valeur = Vector2.ZERO
+	_verifier(j.position.distance_to(la) > 0.4, "et on repart (%.2f m)" % j.position.distance_to(la))
+	# Depuis le menu, de loin.
+	j.position = Vector3(PlanLac.PISTE.x, PlanLac.PISTE_H, PlanLac.PISTE.y)
+	_jeu._interagir("pecher")
+	_verifier(await _jusqua(func() -> bool: return bord.installe, 25.0), "le menu Interactions y conduit à pied (ponton %d)" % bord.coin)
+	bord.quitter()
+
+
+func _peche_a_deux() -> void:
+	var jeux := await _deux_jeux()
+	var a := jeux[0]
+	var b := jeux[1]
+	CarnetDePeche.effacer()
+	CarnetDePeche.accueilli = true
+	a.reseau.ouvrir(false)
+	await _jusqua(func() -> bool: return a.reseau.en_salon())
+	b.reseau.rejoindre("127.0.0.1")
+	_verifier(await _jusqua(func() -> bool: return b.reseau.en_salon() and a.amis.size() == 1), "les deux joueurs sont au lac")
+	if a.amis.is_empty():
+		return
+	for q: Jeu in jeux:
+		q.joueur._raccord = 1.0
+		q.joueur.position = PlanLac.peche(0) * Vector3(0.2 if q == a else -0.5, PlanLac.PECHE_H, -0.8)
+	await _attendre(0.5)
+	a.bord.jouer()
+	b.bord.jouer()
+	_verifier(await _jusqua(func() -> bool: return a.bord.installe and b.bord.installe, 9.0), "chacun s'installe : %d et %d" % [a.bord.place, b.bord.place])
+	_verifier(await _jusqua(func() -> bool: return a.bord.place != b.bord.place, 3.0), "à des places différentes : %d et %d" % [a.bord.place, b.bord.place])
+	await _attendre(0.8)
+	var moi_b := b.reseau.moi()
+	_verifier(a.bord._amis.has(moi_b) and b.bord._amis.has(1), "chacun voit la canne de l'autre")
+	b.bord.lancer()
+	b.bord.lutte.espece = 5
+	b.bord.lutte.taille = 98.0
+	var la_bas: Pecheur = a.bord._amis[moi_b]
+	_verifier(await _jusqua(func() -> bool: return la_bas.etape == Lutte.Etape.LANCER, 3.0), "l'hôte la voit lancer")
+	_verifier(await _jusqua(func() -> bool: return b.bord.lutte.etape == Lutte.Etape.TOUCHE, 9.0), "ça mord chez elle")
+	b.bord.agir()
+	_verifier(await _jusqua(func() -> bool: return la_bas.etape == Lutte.Etape.COMBAT and la_bas.espece == 5, 3.0), "il voit le combat, et que c'est un brochet")
+	await _attendre(0.8)
+	await _photo("peche2_hote", _vues[0])
+	await _photo("peche2_invitee", _vues[1])
+	var l := b.bord.lutte
+	l.puissance = 30
+	l.fuite = 0.0
+	var pris := await _se_battre(b.bord, 0.02)
+	_verifier(pris, "elle sort le brochet")
+	_verifier(await _jusqua(func() -> bool: return la_bas.etape == Lutte.Etape.PRISE and la_bas._prise != null, 3.0), "il voit le poisson au bout de sa ligne")
+	_verifier(await _jusqua(func() -> bool: return a.rivage.concours.size() == 1 and b.rivage.concours.size() == 1, 3.0), "le concours a une première")
+	_verifier(b.rivage.concours == [["Niham", 5, 98.0]], "avec son nom et sa prise")
+	await _attendre(1.0)
+	await _photo("peche2_prise_hote", _vues[0])
+	a.bord.ecran.ouvrir("carnet")
+	a.bord.ecran._volet._aller("concours")
+	await _attendre(0.3)
+	await _photo("peche2_concours", _vues[0])
+	# On ne sort pas un poisson qu'on n'avait pas au bout de sa ligne, et un message abîmé ne fait rien.
+	b.rivage.dire(0, 0, Lutte.Etape.REPOS, -1, 0.0, 0)
+	b.rivage.dire(0, 0, Lutte.Etape.PRISE, 23, 170.0, 0)
+	await _attendre(0.5)
+	_verifier(a.rivage.concours == [["Niham", 5, 98.0]], "une prise inventée est refusée")
+	var avant: Dictionary = b.rivage.gens.duplicate(true)
+	for faux: Dictionary in [{"jeu": "peche", "qui": 1, "v": [9, 0, 0, -1, 0.0, 0], "quand": 0.0}, {"jeu": "peche", "qui": 1, "v": [0, 0, 5, 3, NAN, 0], "quand": 0.0}, {"jeu": "peche", "qui": "x", "v": []}, {"jeu": "coup", "qui": 1, "r": 12}, {"jeu": "concours", "liste": [["x", 99, 3.0]]}]:
+		b.rivage._ranger(faux)
+	_verifier(b.rivage.gens == avant and b.rivage.concours.is_empty(), "les messages abîmés sont ignorés")
+	# Elle s'en va : sa canne disparaît.
+	b.bord.quitter()
+	_verifier(await _jusqua(func() -> bool: return not a.bord._amis.has(moi_b), 3.0), "elle range sa canne, il le voit")
+	b.bord.jouer(true)
+	await _jusqua(func() -> bool: return a.bord._amis.has(moi_b), 9.0)
+	b.voyager("place", false)
+	_verifier(await _jusqua(func() -> bool: return b.lieu != null and b.lieu.id == "place" and not b._voyage, 25.0), "elle quitte le lac")
+	_verifier(await _jusqua(func() -> bool: return a.rivage.gens.size() == 1, 3.0), "il ne reste que lui au bord de l'eau")
+	b.reseau.quitter()
+	await _attendre(0.5)
+	_verifier(b.rivage.gens.is_empty() and b.rivage.fait_foi(), "hors du salon, elle a son propre rivage")
+	# Elle pêche seule, puis entre dans le salon sans poser sa canne.
+	b.voyager("lac", false)
+	await _jusqua(func() -> bool: return b.bord != null and not b._voyage, 25.0)
+	b.joueur._raccord = 1.0
+	b.joueur.position = PlanLac.peche(0) * Vector3(-1.0, PlanLac.PECHE_H, -0.8)
+	b.bord.jouer(true)
+	await _jusqua(func() -> bool: return b.bord.installe, 9.0)
+	b.reseau.rejoindre("127.0.0.1")
+	await _jusqua(func() -> bool: return b.reseau.en_salon() and a.amis.size() == 1)
+	moi_b = b.reseau.moi()
+	_verifier(await _jusqua(func() -> bool: return a.bord._amis.has(moi_b) and b.bord._amis.has(1), 4.0), "entrée en pêchant, chacun voit la canne de l'autre")
+	_verifier(await _jusqua(func() -> bool: return a.bord.place != b.bord.place, 4.0), "et ils ne sont pas à la même place")

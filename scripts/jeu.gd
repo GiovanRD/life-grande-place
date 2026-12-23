@@ -42,6 +42,9 @@ var cour: AuChateau                        # le joueur au château ; null ailleu
 
 var marmite: Marmite                       # le chaudron de Vipéria et les sorts en cours, même quand on n'y est pas
 var chaudron: AuChaudron                   # le joueur dans la forêt ; null ailleurs
+var rivage: Rivage                         # qui pêche au bord du lac, et le concours du salon
+var bord: AuBord                           # le joueur au bord du lac ; null ailleurs
+
 var village: AuVillage                     # le joueur à Psykoria ; null ailleurs
 
 var film_vu := false                       # le film d'ouverture : joué tout seul la première fois
@@ -97,6 +100,10 @@ func _ready() -> void:
 	marmite.ma_place = func() -> Vector3: return Vector3.INF if joueur == null or accueil or _voyage else joueur.position
 	add_child(marmite)
 	marmite.sort.connect(_ensorceler)
+	rivage = Rivage.new()
+	rivage.name = "Rivage"
+	rivage.reseau = reseau
+	add_child(rivage)
 	joueur = Joueur.new()
 	joueur.autres = amis
 	add_child(joueur)
@@ -208,6 +215,9 @@ func _batir(ou: String) -> void:
 	elif ou == "chateau":
 		cour = AuChateau.creer(self)
 		add_child(cour)
+	elif ou == "lac":
+		bord = AuBord.creer(self)
+		add_child(bord)
 	elif ou == "viperia":
 		chaudron = AuChaudron.creer(self)
 		add_child(chaudron)
@@ -233,6 +243,10 @@ func _quitter_lieu() -> void:
 		chaudron.partir()
 		chaudron.free()
 		chaudron = null
+	if bord:
+		bord.partir()
+		bord.free()
+		bord = null
 	if village:
 		village.partir()
 		village.free()
@@ -308,6 +322,7 @@ func _lire() -> void:
 	son = bool(f.get_value("reglages", "son", true))
 	Recettes.grimoire = clampi(int(f.get_value("joueur", "grimoire", 0)), 0, (1 << Recettes.RECETTES.size()) - 1)
 	film_vu = bool(f.get_value("reglages", "film_vu", false))
+	CarnetDePeche.lire(f)
 
 
 func _garder() -> void:
@@ -322,6 +337,7 @@ func _garder() -> void:
 	f.set_value("reglages", "qualite", qualite)
 	f.set_value("reglages", "son", son)
 	f.set_value("reglages", "film_vu", film_vu)
+	CarnetDePeche.garder(f)
 	f.save(PROFIL)
 
 
@@ -339,12 +355,17 @@ func gagner(n: int) -> void:
 	_a_garder = 1.5
 
 
+## Le carnet de pêche a changé : le profil sera écrit dans un instant.
+func garder_bientot() -> void:
+	_a_garder = 1.5
+
+
 ## Ce qu'il peut encore miser : l'hôte n'a peut-être pas fini de compter les dernières mises.
 func disponible() -> int:
 	return pieces - croupier.en_vol
 
 
-## Ce qu'on peut faire ici : les tables du casino, la scène du théâtre, le trône, le chaudron, la cantine d'Ajjumma, ou rien (null).
+## Ce qu'on peut faire ici : les tables du casino, la scène du théâtre, le trône, le chaudron, la cantine d'Ajjumma, les pontons de pêche, ou rien (null).
 func sur_place() -> Node:
 	if casino:
 		return casino
@@ -352,6 +373,8 @@ func sur_place() -> Node:
 		return scene
 	if cour:
 		return cour
+	if bord:
+		return bord
 	return chaudron if chaudron else village
 
 
@@ -436,6 +459,7 @@ func _construire_interface() -> void:
 	interface.signaler("Le Château LIFE : passez le pont de marbre, au pied du palais, et poussez la visite jusqu'au trône : s'y asseoir, c'est porter la couronne.")
 	interface.signaler("Nouveau : la Forêt de Vipéria ! Au bord du Lac au papillon, passez sous l'arche au croissant de lune, ou bouton Promenades. On y mélange des potions à plusieurs, et leurs effets sont… surprenants.")
 	interface.signaler("On dit qu'un passage est caché dans la forêt, contre un vieux mur. Il mènerait à un village dont personne ne donne le chemin.")
+	interface.signaler("Nouveau : on pêche au Lac au papillon ! Quatre pontons, vingt-quatre poissons et quelques trésors. Montez sur un ponton et touchez « Pêcher ici ».")
 	interface.geste_choisi.connect(func(nom: String, duree: float) -> void: _faire(nom, duree))
 	interface.interaction.connect(_interagir)
 	interface.promenade.connect(_partir_en_promenade)
@@ -628,6 +652,10 @@ func _interagir(quoi: String) -> void:
 		if chaudron:
 			chaudron.jouer(true)
 		return
+	if quoi == "pecher":
+		if bord:
+			bord.jouer(true)
+		return
 	if quoi == "bol":
 		if village:
 			village.jouer(true)
@@ -674,6 +702,9 @@ func _inviter_habitant(h: Habitant) -> void:
 	interface.bulle(joueur, "M'accordez-vous cette danse ?")
 	await get_tree().create_timer(1.3).timeout
 	if not is_instance_valid(h) or joueur.danse:
+		return
+	if h == foule.pecheur:
+		_faire_dire(h, "Lâcher ma canne ? Jamais ! Venez plutôt pêcher avec moi.")
 		return
 	if h.vie == Habitant.Vie.ASSIS:
 		_faire_dire(h, "Pas tout de suite, je me repose.")

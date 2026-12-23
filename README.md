@@ -34,6 +34,9 @@ pour récupérer les images et les modèles).
 | Arrêter la danse | bouger ou Échap | bouton à l'écran |
 | Jouer ensemble | J | bouton aux deux silhouettes |
 | Aller au lac | passer sous l'arche fleurie | Promenades |
+| Pêcher | au lac, monter sur un ponton, puis G | Interactions, « Pêcher au bord du lac » |
+| Lancer, ferrer, tirer | Espace | le gros bouton à l'hameçon |
+| Ranger la canne | Échap | « Ranger la canne » |
 | Aller au casino | passer les portes d'or, au fond du jardin de la place | Promenades |
 | Aller au théâtre | passer la porte aux ailes de vitrail, au fond du jardin de la place, en face du casino | Promenades |
 | Entrer au château | passer le pont de marbre, au pied du palais, puis les portes d'or | Promenades |
@@ -80,6 +83,22 @@ nous attendent dans le jardin d'hiver. On prend la lettre, l'image s'arrête, le
 
 Les modèles très détaillés (`outils/film/modeles/`) ne servent qu'à fabriquer le film et ne sont pas dans le dépôt : ils
 se refont avec `alleger.gd`, `greffer.gd`, `visage.gd`, `main.gd`, `tenue.gd` et `peindre.gd`, à partir des fichiers Meshy.
+
+## La pêche au lac
+
+Quatre pontons autour du lac, du niveau 1 au niveau 16, et Barnabé, qui prête la première canne. On lance, on attend le « ! »
+(un, deux ou trois selon la taille), on ferre avant que la jauge se vide, puis c'est le combat : le poisson monte et descend, il
+faut tirer quand il passe dans le vert, et mieux encore en plein milieu. À chaque coup il peut se décrocher ; trois hameçons perdus
+et il s'en va avec l'appât.
+
+Vingt-quatre poissons et trois trésors, un carnet avec les records, quatorze cannes et trois appâts à acheter ou à échanger contre
+des poissons. À plusieurs, on voit la ligne et les prises des autres, et le salon tient un concours.
+
+- `scripts/peche/poissons.gd` : les poissons, les pontons et les trésors ; `cannes.gd` : les cannes et les appâts. **Pour en ajouter, c'est ici.**
+- `lutte.gd` : les règles du combat, sans image. `carnet_de_peche.gd` : ce que le joueur garde (niveau, prises, appâts).
+- `au_bord.gd` : le joueur au ponton. `ecran_peche.gd`, `volet_peche.gd`, `dessins_peche.gd` : ce qu'on voit à l'écran.
+- `pecheur.gd` : la canne, la ligne et les gestes. `modele_poisson.gd` : les poissons en 3D. `rivage.gd` : ce que les amis voient (l'hôte décide).
+- `outils/poissons.gd` : refait les portraits du carnet (`textures/poissons.png`) quand un poisson change.
 
 ## Le Casino LIFE
 
@@ -150,7 +169,7 @@ deux arbres enlacés rendent hommage à Ajju et à Nia.
 - `outils/` : l'atelier. Il peint les images (`textures.gd`) et construit le décor avec sa lumière (`batir.gd`).
   Après un changement dans le plan ou un chantier : `outils\tester.ps1 -Script res://outils/batir.gd` (`-Suite "lac"`, `"casino"`, `"theatre"`, `"chateau"`, `"viperia"` ou `"psykoria"` pour les autres lieux).
 - `outils/cycle.ps1` : refait ce qu'on demande, photographie, et compare au visuel (`-Lac`, `-Casino`, `-Theatre`, `-Chateau`, `-Viperia`, `-Psykoria`).
-- `outils/essai.gd` : essaie le jeu par parties (`ecrans`, `place`, `lac`, `danse`, `salon`, `amis`, `relais`, et celles du casino, du théâtre, du château et de la forêt, listées en tête du fichier) et compte les défauts.
+- `outils/essai.gd` : essaie le jeu par parties (`ecrans`, `place`, `lac`, `peche`, `danse`, `salon`, `amis`, `relais`, et celles du casino, du théâtre, du château et de la forêt, listées en tête du fichier) et compte les défauts.
 - `outils/studio.gd` : photographie un personnage ou un couple seul ; `outils/mains.gd` : mesure la danse (mains, pieds).
 - `outils/publier.ps1` : envoie les changements sur GitHub, qui fabrique la version des testeurs.
 

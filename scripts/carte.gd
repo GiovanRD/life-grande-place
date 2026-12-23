@@ -156,6 +156,13 @@ func _dessiner_lac() -> void:
 	for l in PlanLac.LOTUS:
 		if l.w > 0.5:
 			_rond(Vector2(l.x, l.y), 0.7, Color("ff9ccc"))
+	for i in PlanLac.PECHE.size():                            # les pontons de pêche, et leur poisson
+		var repere := PlanLac.peche(i)
+		var bout := repere * Vector3(PlanLac.PECHE[i].y * 0.5, 0, PlanLac.PECHE_AVANCE)
+		var pied := repere * Vector3(PlanLac.PECHE[i].y * 0.5, 0, -PlanLac.PECHE_ARRIERE)
+		draw_line(_vers(Vector2(pied.x, pied.z)), _vers(Vector2(bout.x, bout.z)), Color("a8744c"), (PlanLac.PECHE_DEMI * 2.0 + PlanLac.PECHE[i].y) * e, true)
+		var large := repere * Vector3(PlanLac.PECHE[i].y * 0.5, 0, PlanLac.PECHE_AVANCE + 3.0)
+		DessinsPeche.tracer_poisson(self, _vers(Vector2(large.x, large.z)), 0.105 * e, Color("ffd36a"))
 
 
 func _rive(plus: float) -> PackedVector2Array:
