@@ -13,7 +13,9 @@ func _init() -> void:
 	tangage = deg_to_rad(Plan.CAMERA_TANGAGE)
 	champ = Plan.CAMERA_CHAMP
 	passages = {"lac": Vector4(Plan.PORTAIL.x, 0, Plan.PORTAIL.y, 0.8), "casino": Vector4(Plan.CASINO.x - 0.29, 0, Plan.CASINO.y - 0.41, 0.9),
-		"theatre": Vector4(Plan.THEATRE.x + 0.14, 0, Plan.THEATRE.y - 0.21, 0.9)}
+		"theatre": Vector4(Plan.THEATRE.x + 0.14, 0, Plan.THEATRE.y - 0.21, 0.9),
+		"chateau": Vector4(Plan.AXE_PALAIS, Plan.PONT_H, Plan.PONT_Z.x - 1.2, 1.1)}
+	arrivees = {"chateau": Vector3(Plan.AXE_PALAIS, -15.6, 180.0)}      # dos au palais, la fontaine devant soi
 	promenades = Plan.PROMENADES
 	for b in Plan.BANCS:
 		bancs.append(Vector4(b.x, b.y, b.z, 0))
@@ -56,7 +58,16 @@ func _relever_obstacles() -> void:
 
 # --- Ce que le joueur demande au lieu -------------------------------------------------------------------------------
 
+## La hauteur du sol : le pont du château est une marche au-dessus de la place.
+func sol(p: Vector2) -> float:
+	return Plan.PONT_H * smoothstep(Plan.PONT_Z.y + 0.10, Plan.PONT_Z.y - 0.18, p.y) if Plan.sur_le_pont(p, 0.6) else 0.0
+
+
 func borner(q: Vector2, marge := 1.0) -> Vector2:
+	if Plan.sur_le_pont(q, marge - 0.62):
+		return q
+	if q.y < Plan.PONT_Z.y and absf(q.x - Plan.AXE_PALAIS) < Plan.PONT_DEMI:      # on longe le garde-corps
+		return Vector2(clampf(q.x, Plan.AXE_PALAIS - Plan.PONT_DEMI + marge - 0.62, Plan.AXE_PALAIS + Plan.PONT_DEMI - marge + 0.62), maxf(q.y, Plan.PONT_Z.x - 1.6))
 	var rz := (Plan.BORD_Z_PALAIS if q.y < 0.0 else Plan.BORD_Z_JARDIN) - marge
 	var n := Vector2(q.x / (Plan.BORD_X - marge), q.y / rz)
 	if n.length() > 1.0:
@@ -70,11 +81,13 @@ func gene(p: Vector3) -> bool:
 		return true
 	if p.y < 1.9 and Vector2(p.x, p.z).length() < Plan.FONTAINE_BASSIN + 0.5:
 		return true
+	if Plan.sur_le_pont(Vector2(p.x, p.z), 0.0 if p.z > -21.5 else 0.45):
+		return p.y < Plan.PONT_H + 0.3 or (p.z < -21.5 and p.y > 3.9)
 	return not Plan.dans_la_place(Vector2(p.x, p.z), -0.4)
 
 
 func atteignable(p: Vector2) -> bool:
-	return Plan.dans_la_place(p, 1.2)
+	return Plan.dans_la_place(p, 1.2) or Plan.sur_le_pont(p, 0.5)
 
 
 func un_coin(alea: RandomNumberGenerator) -> Vector3:
@@ -136,6 +149,9 @@ func _creer(nom: String) -> ShaderMaterial:
 		"vitre": return _shader("verre", {"image": load("res://textures/fleche.png"), "bruit": _bruit, "force": 1.0, "coeur": Vector2(0.5, 0.9), "halo": 0.7})
 		"cristal": return _shader("cristal", {"bruit": _bruit})
 		"banniere": return _shader("etoffe", {"image": load("res://textures/banniere.png")})
+		"tapis":                                             # celui qui mène au château
+			var motifs: Array[Vector4] = [Vector4(Plan.AXE_PALAIS, -18.9, 0.72, 1.05), Vector4(0, 999, 1, 1), Vector4(0, 999, 1, 1)]
+			return _shader("tapis", {"image": load("res://textures/damas.png"), "neon": load("res://textures/neon.png"), "demi": 0.95, "motifs": motifs})
 		"feuillage": return _shader("feuillage", {"image": load("res://textures/feuillage.png")})
 		"feuillage_loin": return _shader("feuillage", {"image": load("res://textures/feuillage.png"), "gain": 1.5, "vent": 0.5, "teinte": Color(0.74, 0.92, 0.62)})
 	return super(nom)

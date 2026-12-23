@@ -10,6 +10,9 @@ extends SceneTree
 ##   … porte : aller au théâtre à pied, y danser en mesure, y choisir un instrument de loin
 ##   avec --lieu casino en plus : tirages (roulette, roue), tirages2 (baccara, dés), poker, machine, casino2 et poker2 (à deux)
 ##   avec --lieu theatre en plus : theatre (le lieu, l'orchestre), concert (jouer seul), concert2 (à deux)
+##   … palais : entrer au château à pied, par le pont, et en ressortir
+##   avec --lieu chateau en plus : chateau (le lieu, la carte, les chemins), chateau2 (les pièces, leurs habitants, les
+##   sièges), trone (la couronne et la cour), trone2 (le même sacre, vu par deux joueurs)
 
 var _jeu: Jeu
 var _dossier := ""
@@ -42,6 +45,11 @@ func _t() -> void:
 		"machine": await _machine()
 		"theatre": await _theatre()
 		"porte": await _porte()
+		"palais": await _palais()
+		"chateau": await _chateau()
+		"chateau2": await _visite()
+		"trone": await _trone()
+		"trone2": await _trone_a_deux()
 		"concert": await _concert()
 		"concert2": await _concert_a_deux()
 	print("---- ", _n, " vérifications, ", _fautes, " défaut(s)")
@@ -199,6 +207,15 @@ func _place() -> void:
 	pire = await _pire_ecart(1.6)
 	_verifier(pire < deg_to_rad(66.0), "toujours de dos en saluant quelqu'un derrière soi (%d°)" % rad_to_deg(pire))
 	await _photo("saluer")
+	# Droit sur quelqu'un : on le contourne.
+	h = _jeu.foule.habitants[4]
+	j.position = h.position + Vector3(0, 0, 1.3)
+	j.lacet = 0.0
+	avant = j.position
+	m.valeur = Vector2(0, 0.8)
+	await _attendre(1.6)
+	m.valeur = Vector2.ZERO
+	_verifier(j.position.z < avant.z - 1.8, "on contourne quelqu'un au lieu de buter dessus")
 	j.position = Vector3(-12.4, 0, 1.0)
 	await _images(2)
 	_verifier(j.s_asseoir(), "un banc libre est tout près")
@@ -1005,3 +1022,228 @@ func _porte() -> void:
 	_jeu.voyager("place")
 	_verifier(await _jusqua(func() -> bool: return _jeu.lieu != null and _jeu.lieu.id == "place" and not _jeu._voyage, 20.0), "et l'on repart vers la place")
 	_verifier(_jeu.concert.musiciens() == 0 and _jeu.scene == null and _jeu.ambiance.valse, "la flûte est rendue, la valse revient")
+
+
+# --- Le Château LIFE --------------------------------------------------------------------------------------------------------------------
+
+func _palais() -> void:
+	await _lancer(true)
+	var j := _jeu.joueur
+	j.position = Vector3(Plan.AXE_PALAIS + 0.4, 0, -11.0)
+	j.lacet = 0.0
+	j.perso.rotation.y = PI
+	await _attendre(0.8)
+	await _photo("palais_place")
+	await _poids("devant le palais")
+	# On ne traverse ni la balustrade, ni l'eau, ni les murs du porche.
+	var pire := 0.0
+	for x in 40:
+		var q := _jeu.lieu.borner(Vector2(lerpf(-8.0, 14.0, x / 39.0), -20.0))
+		if q.y < -17.4:
+			pire = maxf(pire, absf(q.x - Plan.AXE_PALAIS))
+	_verifier(pire > 0.8 and pire < Plan.PONT_DEMI, "sur le pont, on reste entre les balustrades (%.2f m)" % pire)
+	_jeu.interface.manche.valeur = Vector2(0, 0.8)
+	_verifier(await _jusqua(func() -> bool: return j.position.z < -18.6, 7.0) and j.position.y > 0.12, "on monte sur le pont à pied")
+	await _photo("palais_pont")
+	_verifier(await _jusqua(func() -> bool: return j.position.z < -21.2 or _jeu._voyage, 4.0), "on passe sous le portail")
+	await _photo("palais_porte")
+	_verifier(await _jusqua(func() -> bool: return _jeu._voyage, 4.0), "on entre au château par la porte")
+	_jeu.interface.manche.valeur = Vector2.ZERO
+	_verifier(await _jusqua(func() -> bool: return _jeu.lieu != null and _jeu.lieu.id == "chateau" and not _jeu._voyage, 25.0), "on arrive au château")
+	await _attendre(1.0)
+	await _photo("palais_ouverture")
+	await _attendre(4.2)
+	_verifier(j.ecart_de_dos() < 0.1 and j.camera.global_position.distance_to(j.position) < 3.4, "de dos, dans le grand hall")
+	await _photo("palais_hall")
+	# Et l'on ressort par où l'on est entré.
+	j.lacet = PI
+	j.perso.rotation.y = 0.0
+	_jeu.interface.manche.valeur = Vector2(0, 0.9)
+	_verifier(await _jusqua(func() -> bool: return _jeu._voyage, 6.0), "on ressort par la grande porte")
+	_jeu.interface.manche.valeur = Vector2.ZERO
+	_verifier(await _jusqua(func() -> bool: return _jeu.lieu != null and _jeu.lieu.id == "place" and not _jeu._voyage, 25.0), "on revient sur la place")
+	_verifier(j.position.distance_to(Vector3(Plan.AXE_PALAIS, 0, -15.6)) < 1.0 and _jeu.cour == null, "devant le palais, dos à sa porte")
+	await _attendre(1.2)
+	await _photo("palais_retour")
+
+
+func _chateau() -> void:
+	await _lancer(true)
+	await _attendre(1.2)
+	_jeu.interface.visible = false
+	await _photo("chateau_ouverture")
+	_jeu.interface.visible = true
+	await _poids("château, vue du trône")
+	await _attendre(3.4)
+	var j := _jeu.joueur
+	_verifier(j.ecart_de_dos() < 0.1 and j.camera.global_position.distance_to(j.position) < 3.4, "la caméra vient se placer derrière le joueur")
+	await _poids("dans le hall")
+	_jeu.interface._ouvrir_carte()
+	await _images(9)
+	await _photo("chateau_carte")
+	_jeu.interface.fermer()
+	await _images(2)
+	_jeu.interface._ouvrir_promenades()
+	await _images(9)
+	await _photo("chateau_promenades")
+	_jeu.interface.fermer()
+	var ici := _jeu.lieu as Chateau
+	var pire := 0.0
+	for nom: String in ici.promenades:
+		var de := ici.depart
+		for p: Vector3 in ici.promenades[nom]:
+			var r := ici.itineraire(de, p)
+			var bout := r[r.size() - 1]
+			_verifier(Vector2(bout.x - p.x, bout.z - p.z).length() < 0.9, "%s : un chemin existe (%d points)" % [nom, r.size()])
+			for i in r.size() - 1:
+				for k in 5:
+					var q := r[i].lerp(r[i + 1], k / 5.0)
+					pire = maxf(pire, ici.borner(Vector2(q.x, q.z)).distance_to(Vector2(q.x, q.z)))
+			de = p
+	_verifier(pire < 0.6, "les chemins restent sur le sol (écart le plus grand : %.2f m)" % pire)
+	# À pied jusqu'au jardin d'hiver, tout au fond.
+	j.position = Vector3(6.6, 0, -20.0)
+	j.lacet = 0.0
+	j.perso.rotation.y = PI
+	await _images(3)
+	j.promener(PackedVector3Array(ici.promenades["Le jardin d'hiver"]), "")
+	var ecart := await _pire_ecart(6.0)
+	_verifier(ecart < deg_to_rad(66.0), "toujours de dos en passant une porte (%d°)" % rad_to_deg(ecart))
+	_verifier(await _jusqua(func() -> bool: return not j.en_promenade(), 12.0) and PlanChateau.piece(Vector2(j.position.x, j.position.z)) == "jardin", "on arrive au jardin d'hiver")
+	await _photo("chateau_jardin")
+	# Une danse sur le tapis rouge.
+	var h: Habitant = null
+	for q in _jeu.foule.habitants:
+		if q.femme and q.vie == Habitant.Vie.DEBOUT and q.position.distance_to(Vector3(-3.5, 0, -13.4)) < 0.6:
+			h = q
+	j.position = h.position + Vector3(0.3, 0, 1.5)
+	j.lacet = 0.0
+	await _images(3)
+	_jeu._inviter_habitant(h)
+	_verifier(await _jusqua(func() -> bool: return j.danse != null and j.danse.temps > 2.0, 14.0), "on danse dans la salle du trône")
+	await _attendre(1.5)
+	_verifier(PlanChateau.piece(Vector2(j.camera.global_position.x, j.camera.global_position.z)) == "trone", "la caméra de la danse reste dans la salle")
+	await _photo("chateau_danse")
+
+
+## Une pièce après l'autre : ce qu'on y voit, et leurs sièges.
+func _visite() -> void:
+	await _lancer(true)
+	await _attendre(0.5)
+	var j := _jeu.joueur
+	var ici := _jeu.lieu as Chateau
+	j._raccord = 1.0
+	# Les habitants tiennent debout au sol, hors des murs, et chacun chez soi.
+	var perdus := 0
+	for h in _jeu.foule.habitants:
+		var q := Vector2(h.position.x, h.position.z)
+		if PlanChateau.piece(q) == "" or absf(h.position.y - ici.sol(q)) > 0.3:
+			perdus += 1
+			print("  perdu : ", h.nom, " ", h.position)
+	_verifier(_jeu.foule.habitants.size() > 24 and perdus == 0, "%d habitants, tous à leur place" % _jeu.foule.habitants.size())
+	var pire := 0.0
+	for a: Array in [["banquet", Vector3(-10.9, 0, 12.0), 90.0], ["biblio", Vector3(11.2, 0, 13.4), -80.0], ["chambre", Vector3(-12.0, 0, -22.4), 62.0], ["tresor", Vector3(12.2, 0, -21.6), -55.0], ["jardin", Vector3(5.4, 0, -31.6), 40.0], ["nef", Vector3(0, 0, 1.6), 0.0], ["bas_cote", Vector3(-6.7, 0, -8.0), 0.0]]:
+		j.position = a[1]
+		j.lacet = deg_to_rad(a[2])
+		j.tangage = -0.06
+		j.perso.rotation.y = j.lacet + PI
+		await _attendre(1.1)
+		var piece := PlanChateau.piece(Vector2(j.position.x, j.position.z))
+		var ms := await _mesurer(20)
+		pire = maxf(pire, ms)
+		print("  ", a[0], " : ", ms, " ms/image, pièces en vue : ", ici.pieces_vues.keys())
+		_verifier(ici.pieces_vues.has(piece) and j.position.distance_to(a[1]) < 0.4 and not ici.gene(j.camera.global_position), "%s : la pièce est montrée, la caméra n'est pas dans un mur" % a[0])
+		await _photo("piece_" + str(a[0]))
+	_verifier(pire < 40.0, "l'image reste fluide partout (au pire %.1f ms)" % pire)
+	# S'asseoir : à table, et au jardin.
+	for a: Array in [["table", Vector3(-22.4, 0, 14.0)], ["fauteuil", Vector3(19.2, 0, 14.6)], ["lit", Vector3(-18.4, 0, -18.3)], ["banc", Vector3(4.4, 0, -36.0)]]:
+		j.position = a[1]
+		await _images(3)
+		_verifier(j.s_asseoir() and await _jusqua(func() -> bool: return j.assis, 9.0), "on s'assoit : " + str(a[0]))
+		await _attendre(1.3)
+		await _photo("assis_" + str(a[0]))
+		j.se_lever()
+		_verifier(ici.borner(Vector2(j.position.x, j.position.z)).distance_to(Vector2(j.position.x, j.position.z)) < 0.05, "et l'on se relève sur le sol")
+
+
+func _trone() -> void:
+	await _lancer(true)
+	await _attendre(0.3)
+	var j := _jeu.joueur
+	var ici := _jeu.lieu as Chateau
+	j._raccord = 1.0
+	j.position = Vector3(0.3, 0, -16.8)
+	j.lacet = 0.0
+	j.perso.rotation.y = PI
+	await _attendre(1.6)
+	await _photo("trone_devant")
+	var haut := ici._couronne.position.y
+	_jeu._interagir("trone")
+	var ecart := await _pire_ecart(3.0)
+	_verifier(ecart < deg_to_rad(66.0), "toujours de dos en montant les marches (%d°)" % rad_to_deg(ecart))
+	_verifier(await _jusqua(func() -> bool: return j.assis, 12.0), "on s'assoit sur le trône")
+	_verifier(await _jusqua(func() -> bool: return _jeu.cour.qui == AuChateau.MOI, 3.0), "le château le sait")
+	await _attendre(1.3)
+	await _photo("trone_sacre")
+	await _attendre(1.2)
+	var salue := _jeu.foule.habitants.filter(func(h: Habitant) -> bool: return h.geste.geste == "reverence").size()
+	_verifier(salue >= 6, "la cour s'incline (%d personnes)" % salue)
+	await _photo("trone_reverence")
+	_verifier(ici._couronne.position.y < haut - 0.4 and ici._couronne.position.distance_to(j.perso.haut_de_la_tete().origin) < 0.12, "la couronne est sur la tête")
+	_verifier(j.camera.global_position.z < j.position.z and j.ecart_de_dos() < 0.4, "vu de dos, face à la nef")
+	await _attendre(2.8)
+	await _photo("trone_applaudi")
+	# Chaque personnage, de près, avec la couronne.
+	j.set_process(false)
+	_jeu.interface.visible = false
+	for qui: String in ["yuston", "niham", "seigneur", "miss_tea"]:
+		if j.perso.id != qui:
+			j.incarner(qui)
+			j.perso.rotation.y = 0.0
+			j.perso.geste.jouer("assis")
+		j.camera.look_at_from_position(Vector3(0.9, 2.75, -21.7), Vector3(0, 2.15, -24.0))
+		await _attendre(1.4)
+		await _photo("couronne_" + qui)
+	j.set_process(true)
+	_jeu.interface.visible = true
+	await _attendre(1.2)
+	_jeu.interface.manche.valeur = Vector2(0, 0.8)
+	await _attendre(1.0)
+	_jeu.interface.manche.valeur = Vector2.ZERO
+	_verifier(not j.assis and _jeu.cour.qui == AuChateau.PERSONNE, "on se lève en marchant")
+	_verifier(await _jusqua(func() -> bool: return ici._couronne.position.y > haut - 0.15, 5.0), "la couronne remonte au-dessus du trône")
+	await _attendre(3.0)
+	_verifier(j.ecart_de_dos() < deg_to_rad(66.0), "de dos, à nouveau")
+	await _photo("trone_leve")
+
+
+func _trone_a_deux() -> void:
+	var jeux := await _deux_jeux()
+	var a := jeux[0]
+	var b := jeux[1]
+	a.reseau.ouvrir(false)
+	await _jusqua(func() -> bool: return a.reseau.en_salon())
+	b.reseau.rejoindre("127.0.0.1")
+	_verifier(await _jusqua(func() -> bool: return b.reseau.en_salon() and a.amis.size() == 1), "les deux joueurs sont au château")
+	if a.amis.is_empty():
+		return
+	a.joueur._raccord = 1.0
+	b.joueur._raccord = 1.0
+	a.joueur.position = Vector3(1.0, 0, -15.6)
+	a.joueur.lacet = 0.0
+	b.joueur.position = Vector3(0.0, 0.9, -21.6)
+	await _attendre(0.8)
+	b._interagir("trone")
+	_verifier(await _jusqua(func() -> bool: return b.cour.qui == AuChateau.MOI, 12.0), "Niham monte sur le trône")
+	var elle: int = a.amis.keys()[0]
+	_verifier(await _jusqua(func() -> bool: return a.cour.qui == elle, 4.0), "Yuston la voit sur le trône")
+	await _attendre(2.6)
+	_verifier((a.lieu as Chateau)._couronne.position.distance_to((a.amis[elle] as JoueurDistant).perso.haut_de_la_tete().origin) < 0.15, "la couronne est sur sa tête, chez lui aussi")
+	_verifier(a.foule.habitants.any(func(h: Habitant) -> bool: return h.geste.geste == "reverence"), "la cour s'incline chez lui aussi")
+	await _photo("trone2_yuston", _vues[0])
+	await _photo("trone2_niham", _vues[1])
+	a._interagir("trone")
+	await _attendre(0.6)
+	_verifier(not a.joueur.en_route() and not a.joueur.assis, "le trône est pris : il ne peut pas s'y asseoir")
+	b.reseau.quitter()
+	_verifier(await _jusqua(func() -> bool: return a.amis.is_empty() and a.cour.qui == AuChateau.PERSONNE, 8.0), "elle s'en va, le trône est libre")

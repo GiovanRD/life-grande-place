@@ -28,6 +28,13 @@ Monte sur la scène, approche-toi d'un instrument, puis touche G (ou Interaction
 - V pour te voir depuis le public. Échap ou « Poser l'instrument » pour partir.
 Tu peux aussi t'asseoir dans les gradins et écouter tes amis. Mets le son !
 
+LE CHÂTEAU LIFE
+Au pied du palais, passe le pont de marbre et les portes d'or (derrière la fontaine), ou choisis-le dans le bouton Promenades.
+Sept pièces à visiter : le grand hall, la salle du trône, le banquet, la bibliothèque, la chambre royale, le trésor et le jardin d'hiver.
+- Monte les marches du trône, puis touche G (ou Interactions, « Monter sur le trône ») : la couronne est pour toi, et la cour s'incline.
+- C pour t'asseoir : à table, dans un fauteuil, au jardin. Pour te lever : marche.
+- Le bouton Carte montre toutes les pièces ; touche un endroit pour y aller à pied.
+
 JOUER ENSEMBLE
 Bouton aux deux silhouettes en bas de l'écran, ou touche J.
 - L'un ouvre un salon et donne son code de 5 caractères ; les autres l'écrivent, puis « Rejoindre ».

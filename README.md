@@ -1,13 +1,14 @@
 # LIFE — Grande Place
 
 Le deuxième jeu de LIFE : la Grande Place au coucher du soleil, le Lac au papillon, le Casino LIFE et le
-Théâtre des Ailes, d'après les quatre visuels du dossier `reference/`. Il est séparé de `life-jeu` : seuls les modèles 3D
+Théâtre des Ailes, d'après les quatre visuels du dossier `reference/`, et le Château LIFE, derrière le palais. Il est séparé de `life-jeu` : seuls les modèles 3D
 des membres en viennent.
 
 ![En haut le visuel, en bas le jeu](reference/comparaison.jpg)
 ![Le lac : en haut le visuel, en bas le jeu](reference/comparaison_lac.jpg)
 ![Le casino : en haut le visuel, en bas le jeu](reference/comparaison_casino.jpg)
 ![Le théâtre : en haut le visuel, en bas le jeu](reference/comparaison_theatre.jpg)
+![Le Château LIFE : l'entrée, la salle du trône, le banquet, la bibliothèque, le trésor et le jardin d'hiver](reference/chateau.jpg)
 
 ## Jouer
 
@@ -30,6 +31,9 @@ pour récupérer les images et les modèles).
 | Aller au lac | passer sous l'arche fleurie | Promenades |
 | Aller au casino | passer les portes d'or, au fond du jardin de la place | Promenades |
 | Aller au théâtre | passer la porte aux ailes de vitrail, au fond du jardin de la place, en face du casino | Promenades |
+| Entrer au château | passer le pont de marbre, au pied du palais, puis les portes d'or | Promenades |
+| Monter sur le trône | G quand on est tout près | Interactions, « Monter sur le trône » |
+| S'asseoir | C | Interactions, « S'asseoir » |
 | Jouer à une table ou à une machine | G quand on est tout près | bouton « Jouer… » |
 | Lancer (bille, dés, roue, rouleaux) | Espace | bouton doré |
 | Quitter la table | Échap | « Quitter la table » |
@@ -79,14 +83,29 @@ rejouées un temps plus tard, en mesure.
 - `morceaux.gd` : les airs et leurs parties. `instruments.gd` : la place et la caméra de chaque instrument.
 - `jeu_de_notes.gd` et `ecran_concert.gd` : la partie du joueur, et son panneau.
 
+## Le Château LIFE
+
+Derrière le grand arc du palais : le grand hall, la salle du trône, la salle de banquet, la bibliothèque, la chambre
+royale, la salle du trésor et le jardin d'hiver. On s'assoit presque partout, et l'on peut danser sur le tapis rouge.
+
+Qui s'assoit sur le trône porte la couronne : elle descend sur sa tête, et la cour s'incline puis applaudit. Tous les amis
+du salon voient le même sacre, sans rien envoyer de plus : chaque jeu sait déjà qui est assis, et où.
+
+- `scripts/plan_chateau.gd` : toutes les mesures. `scripts/chateau.gd` : le lieu. Il ne dessine que les pièces que l'on
+  aperçoit à travers les portes, c'est ce qui le garde léger.
+- `scripts/cour/au_chateau.gd` : le trône et la couronne.
+- `outils/chantier_chateau.gd` et `chantier_mobilier.gd` : les pièces et les meubles. `peintre_chateau.gd` : vitraux, tapis, blason, livres.
+- La vue de l'intérieur, à travers la porte, est une photo : `outils/tableaux/seuil.jpg` (`shaders/seuil.gdshader`). À refaire si le
+  hall ou la nef changent : `voir.gd` avec `-Taille 720x720 -Suite "chateau champ=80 <image> 0,1.7,16.9,0,1.7,0"`, puis `textures.gd` avec `seuil`.
+
 ## Modifier
 
-- `scripts/plan.gd`, `plan_lac.gd`, `plan_casino.gd`, `plan_theatre.gd` : où se trouve chaque chose, dans chaque lieu.
-- `scripts/lieu.gd` : ce que les lieux ont en commun ; `place.gd`, `lac.gd`, `casino.gd` et `theatre.gd` : le reste.
+- `scripts/plan.gd`, `plan_lac.gd`, `plan_casino.gd`, `plan_theatre.gd`, `plan_chateau.gd` : où se trouve chaque chose, dans chaque lieu.
+- `scripts/lieu.gd` : ce que les lieux ont en commun ; `place.gd`, `lac.gd`, `casino.gd`, `theatre.gd` et `chateau.gd` : le reste.
 - `outils/` : l'atelier. Il peint les images (`textures.gd`) et construit le décor avec sa lumière (`batir.gd`).
-  Après un changement dans le plan ou un chantier : `outils\tester.ps1 -Script res://outils/batir.gd` (`-Suite "lac"`, `"casino"` ou `"theatre"` pour les autres lieux).
-- `outils/cycle.ps1` : refait ce qu'on demande, photographie, et compare au visuel (`-Lac`, `-Casino`, `-Theatre`).
-- `outils/essai.gd` : essaie le jeu par parties (`ecrans`, `place`, `lac`, `danse`, `salon`, `amis`, `relais`, et celles du casino et du théâtre, listées en tête du fichier) et compte les défauts.
+  Après un changement dans le plan ou un chantier : `outils\tester.ps1 -Script res://outils/batir.gd` (`-Suite "lac"`, `"casino"`, `"theatre"` ou `"chateau"` pour les autres lieux).
+- `outils/cycle.ps1` : refait ce qu'on demande, photographie, et compare au visuel (`-Lac`, `-Casino`, `-Theatre`, `-Chateau`).
+- `outils/essai.gd` : essaie le jeu par parties (`ecrans`, `place`, `lac`, `danse`, `salon`, `amis`, `relais`, et celles du casino, du théâtre et du château, listées en tête du fichier) et compte les défauts.
 - `outils/studio.gd` : photographie un personnage ou un couple seul ; `outils/mains.gd` : mesure la danse (mains, pieds).
 - `outils/publier.ps1` : envoie les changements sur GitHub, qui fabrique la version des testeurs.
 

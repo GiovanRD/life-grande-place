@@ -103,11 +103,12 @@ static func _cloche() -> AudioStreamWAV:
 
 # --- Le casino ------------------------------------------------------------------------------------------------------------------------
 
-## Où est l'eau de ce lieu : la fontaine, les jets du lac, la cascade du casino.
+## Où est l'eau de ce lieu : la fontaine, les jets du lac, la cascade du casino, le jardin d'hiver du château.
 func placer(lieu: Lieu) -> void:
 	valse = lieu.id != "theatre"
-	_eau_ici.position = {"casino": Vector3(PlanCasino.CASCADE.x, 1.2, PlanCasino.CASCADE.y), "theatre": Vector3(PlanTheatre.CASCADES[0][0], 1.0, PlanTheatre.CASCADES[0][1])}.get(lieu.id, Vector3(0, 1.8, 0))
-	_eau_ici.volume_db = {"casino": -16.0, "theatre": -13.0}.get(lieu.id, -9.0)
+	_eau_ici.position = {"casino": Vector3(PlanCasino.CASCADE.x, 1.2, PlanCasino.CASCADE.y), "theatre": Vector3(PlanTheatre.CASCADES[0][0], 1.0, PlanTheatre.CASCADES[0][1]),
+		"chateau": Vector3(PlanChateau.FONTAINE.x, 1.0, PlanChateau.FONTAINE.y)}.get(lieu.id, Vector3(0, 1.8, 0))
+	_eau_ici.volume_db = {"casino": -16.0, "theatre": -13.0, "chateau": -14.0}.get(lieu.id, -9.0)
 
 
 ## Un bruit de jeu : jeton, carte, tic, de, rouleau, levier, bille ou gain.
@@ -116,6 +117,12 @@ func bruit(nom: String, volume := 0.0) -> void:
 		for n: int in [12, 16, 19, 24, 28, 31]:
 			_jouer(n, 3.0 + volume)
 			await get_tree().create_timer(0.075).timeout
+		return
+	if nom == "sacre":                                      # quelqu'un monte sur le trône
+		for accord: Array in [[0, 12, 0.22], [0, 12, 0.11], [4, 16, 0.11], [7, 19, 0.34], [4, 16, 0.17], [12, 24, 0.5]]:
+			_jouer(accord[0], 2.0 + volume)
+			_jouer(accord[1], 3.0 + volume)
+			await get_tree().create_timer(accord[2]).timeout
 		return
 	if nom == "bille":                                      # elle roule sur le bord, ralentit, puis on n'entend plus que ses rebonds
 		_bille.stop()

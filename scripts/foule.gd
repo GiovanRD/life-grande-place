@@ -19,6 +19,7 @@ const PHRASES := {
 		"Avez-vous vu le lac, derrière l'arche fleurie ?",
 		"Le Casino LIFE est juste là, sous l'enseigne dorée.",
 		"Vous entendez ? On joue au Théâtre des Ailes, de l'autre côté du jardin.",
+		"Les portes du palais sont ouvertes : on peut entrer au château, par le pont de marbre !",
 		"Quelle élégance !",
 		"Suivez les filets d'or, ils mènent à la fontaine.",
 	],
@@ -52,6 +53,18 @@ const PHRASES := {
 		"Il reste des coussins au troisième rang.",
 		"Bienvenue au Théâtre des Ailes !",
 	],
+	"chateau": [
+		"Bienvenue au Château LIFE !",
+		"Le trône est libre… Osez vous y asseoir : la couronne choisira.",
+		"La grande verrière raconte la naissance du premier papillon.",
+		"Le banquet est servi, dans la salle de gauche.",
+		"La bibliothèque garde dix mille livres. J'en suis au troisième.",
+		"On dit que la couronne du trésor ne pèse presque rien.",
+		"Le jardin d'hiver est derrière le trône : on y respire si bien.",
+		"Ces armures… je jurerais que l'une d'elles m'a salué.",
+		"La chambre royale est au bout de la nef, à gauche.",
+		"Une danse sur le tapis rouge ? Volontiers.",
+	],
 }
 const REPLIQUES := {
 	"bonjour": ["Bonsoir à vous !", "Bonjour ! Belle soirée, n'est-ce pas ?"],
@@ -81,6 +94,8 @@ func _ready() -> void:
 		_peupler_lac()
 	elif lieu.id == "theatre":
 		_peupler_theatre()
+	elif lieu.id == "chateau":
+		_peupler_chateau()
 	else:
 		_peupler_place()
 	for h in habitants:
@@ -280,6 +295,60 @@ func applaudir(duree: float) -> void:
 		get_tree().create_timer(randf_range(0.05, 0.9)).timeout.connect(func() -> void:
 			if is_instance_valid(h):
 				h.geste.jouer("applaudir_assis" if h.vie == Habitant.Vie.ASSIS else "applaudir", duree * randf_range(0.7, 1.0)))
+
+
+# --- Le Château LIFE ----------------------------------------------------------------------------------------------------------------------
+
+const LIVREE := Color("3a1048")                # celle des gardes et des serviteurs
+
+func _peupler_chateau() -> void:
+	# Les gardes, au pied du trône, et celui du trésor.
+	for c: float in [-1.0, 1.0]:
+		_debout(Vector3(c * 3.95, 0, -17.9), false, 1 if c > 0.0 else 3, 0.0, LIVREE)
+	_debout(Vector3(13.2, 0, -17.0), false, 2, -148.0, LIVREE)
+	# La cour, dans la nef : le milieu reste libre, on voit le trône depuis la porte.
+	_cercle(Vector3(3.35, 0, -12.2), 0.68, 20.0, [true, false, true], 17)
+	_debout(Vector3(-3.75, 0, -3.3), false, 0, 128.0)
+	_debout(Vector3(-3.05, 0, -3.85), true, 2, -52.0, ROBES_VISUEL[0])
+	_en_groupe(2)
+	_debout(Vector3(-3.5, 0, -13.4), true, 5, 62.0, Color("ecdcea"))
+	_debout(Vector3(-2.75, 0, -13.0), false, 6, -118.0)
+	_en_groupe(2)
+	_bal(Vector4(3.0, 0, -5.4, 1.25), 5)
+	# L'accueil, dans le grand hall.
+	_debout(Vector3(-2.55, 0, 8.4), true, 3, 25.0, LIVREE)
+	_cercle(Vector3(4.2, 0, 15.1), 0.66, 80.0, [false, true], 31)
+	# Le banquet : quatre convives, les bouts de table restent aux joueurs.
+	for k: Array in [[4, true, 12], [5, false, 13], [6, false, 24], [9, true, 26]]:
+		_assis(k[0], 0.0, k[1], k[2])
+	_en_groupe(4)
+	_debout(Vector3(-15.3, 0, 17.35), false, 5, 170.0, LIVREE)
+	# La bibliothèque, la chambre et le jardin d'hiver.
+	_assis(16, 0.0, false, 22)
+	_assis(19, 0.0, true, 34)
+	_debout(Vector3(18.6, 0, 17.55), true, 4, 8.0, Color("2f5f7c"))
+	_assis(25, 0.0, true, 21)
+	_assis(28, -0.42, true, 15)
+	_assis(28, 0.42, false, 35)
+	_en_groupe(2)
+	var allee := PackedVector3Array()                              # le tour de la fontaine
+	for i in 32:
+		var a := TAU * i / 32.0
+		allee.append(Vector3(PlanChateau.FONTAINE.x + sin(a) * 3.35, 0, PlanChateau.FONTAINE.y + cos(a) * 3.35))
+	_promenade(allee, true, 28, 0.72, 0.15)
+	# Ceux qui font le tour de la nef : par un bas-côté, puis le long du tapis.
+	for c: float in [-1.0, 1.0]:
+		var tour := PackedVector3Array()
+		for p: Vector2 in [Vector2(6.65, 1.6), Vector2(6.75, -3.0), Vector2(6.75, -8.0), Vector2(6.75, -13.0), Vector2(6.5, -16.4), Vector2(5.3, -17.0), Vector2(3.2, -16.2), Vector2(1.75, -14.4), Vector2(1.45, -10.0), Vector2(1.35, -5.0), Vector2(1.45, -0.6), Vector2(2.6, 1.7), Vector2(5.0, 2.4)]:
+			tour.append(Vector3(c * p.x, 0, p.y))
+		_promenade(tour, c < 0.0, 6 if c < 0.0 else 14, 0.75 if c < 0.0 else 0.95, 0.10 if c < 0.0 else 0.55)
+
+
+## La cour salue qui vient de monter sur le trône.
+func honorer(p: Vector3) -> void:
+	for h in habitants:
+		if h.vie == Habitant.Vie.DEBOUT and not danse(h) and PlanChateau.piece(Vector2(h.position.x, h.position.z)) == "trone":
+			h.honorer(p)
 
 
 # --- Placer quelqu'un ---------------------------------------------------------------------------------------------------------------

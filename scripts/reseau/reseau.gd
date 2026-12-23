@@ -28,7 +28,7 @@ signal compte(jeu: String, pieces: int, motif: String)
 signal non(pourquoi: String, montant: int)
 
 const JEU := "LIFE Grande Place"
-const VERSION := 3                         # à augmenter quand les messages changent
+const VERSION := 4                         # à augmenter quand les messages changent
 const RELAIS := "34.58.36.40"              # le relais LIFE, le même que pour le premier jeu
 const PORT_RELAIS := 7778
 const PORT := 7787                         # même Wi-Fi
@@ -36,7 +36,7 @@ const PLACES := 8
 const CADENCE := 1.0 / 15.0
 const PATIENCE := 11.0                     # secondes pour se connecter
 const PATIENCE_INVITATION := 25.0
-const LIEUX: Array[String] = ["place", "lac", "casino", "theatre"]
+const LIEUX: Array[String] = ["place", "lac", "casino", "theatre", "chateau"]
 const LONGUEUR_NOM := 16
 const LONGUEUR_TEXTE := 120
 

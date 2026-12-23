@@ -27,6 +27,8 @@ func batir(atelier: Fabrique) -> void:
 	ChantierCasino.new().entree(f, Plan.CASINO)
 	f.section = "entree_theatre"
 	ChantierTheatre.new().entree(f, Plan.THEATRE)
+	f.section = "entree_chateau"
+	ChantierChateau.new().entree(f, Vector3(Plan.AXE_PALAIS, 0, -21.4))
 
 
 # --- Fontaine --------------------------------------------------------------------------------------------------------

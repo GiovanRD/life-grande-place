@@ -4,7 +4,8 @@ extends Control
 
 signal destination(p: Vector3)
 
-const ZONES := {"place": Rect2(-27.0, -34.0, 54.0, 68.0), "lac": Rect2(-50.0, -48.0, 100.0, 102.0), "casino": Rect2(-15.0, -28.6, 30.0, 49.6), "theatre": Rect2(-20.0, -14.5, 34.0, 43.0)}       # mètres montrés (x, z)
+const ZONES := {"place": Rect2(-27.0, -34.0, 54.0, 68.0), "lac": Rect2(-50.0, -48.0, 100.0, 102.0), "casino": Rect2(-15.0, -28.6, 30.0, 49.6), "theatre": Rect2(-20.0, -14.5, 34.0, 43.0),
+	"chateau": Rect2(-27.5, -48.0, 53.0, 69.0)}       # mètres montrés (x, z)
 
 var lieu: Lieu
 var joueur: Joueur
@@ -63,6 +64,7 @@ func _draw() -> void:
 		"lac": _dessiner_lac()
 		"casino": _dessiner_casino()
 		"theatre": _dessiner_theatre()
+		"chateau": _dessiner_chateau()
 		_: _dessiner_place()
 	_dessiner_passages()
 	_dessiner_gens()
@@ -253,6 +255,64 @@ func _dessiner_theatre() -> void:
 		_rond(Vector2(q.x, q.z), 0.42, Color("ffe9b0"))
 	_ecrire(sur.call(0.0, 1.9), "La scène")
 	_ecrire(_vers(PlanTheatre.polaire(-52.0, 9.4)), "Les gradins")
+
+
+# --- Le Château LIFE ------------------------------------------------------------------------------------------------------------------------
+
+func _dessiner_chateau() -> void:
+	var e := _echelle()
+	draw_rect(Rect2(Vector2.ZERO, size), Color("2c1b46"))
+	var sols := {"hall": Color("a98aa0"), "trone": Color("b594a8"), "banquet": Color("8a4a34"), "biblio": Color("7c4232"), "chambre": Color("8a4a56"), "tresor": Color("93705a"), "jardin": Color("b98a72")}
+	for nom: String in PlanChateau.PIECES:                 # les murs d'abord, puis les sols, puis les portes par-dessus
+		draw_rect(_rectangle((PlanChateau.PIECES[nom] as Rect2).grow(1.0)), Color("ecdcd6") if nom != "jardin" else Color("4d6b50"))
+	for nom: String in PlanChateau.PIECES:
+		var r := _rectangle(PlanChateau.PIECES[nom])
+		draw_rect(r, sols[nom])
+		draw_rect(r, Color("e0a24e"), false, 2.0)
+	for d in PlanChateau.PORTES:
+		draw_rect(_rectangle(PlanChateau.passage(d, 0.12)), Color("c9a08e"))
+	draw_rect(_rectangle(Rect2(-1.4, 17.8, 2.8, 1.4)), Color("c9a08e"))
+	# L'estrade, le tapis rouge, les colonnes et le trône entre ses ailes.
+	draw_rect(_rectangle(Rect2(-PlanChateau.ESTRADE_X, -26.0, PlanChateau.ESTRADE_X * 2.0, 26.0 + PlanChateau.MARCHES_Z)), Color("d9bfc4"))
+	draw_rect(_rectangle(Rect2(-1.6, -23.0, 3.2, 41.6)), Color("e0a24e"))
+	draw_rect(_rectangle(Rect2(-1.4, -22.9, 2.8, 41.5)), Color("a32330"))
+	for z in PlanChateau.COLONNES_Z:
+		for c: float in [-1.0, 1.0]:
+			_rond(Vector2(c * PlanChateau.COLONNE_X, z), 0.55, Color("fff0e4"))
+	var t := PlanChateau.TRONE
+	for c: float in [-1.0, 1.0]:
+		draw_colored_polygon(PackedVector2Array([_vers(t + Vector2(0, 0.3)), _vers(t + Vector2(3.0 * c, -1.6)), _vers(t + Vector2(3.2 * c, -0.2)), _vers(t + Vector2(1.9 * c, 1.0))]), Color("a04fd8"))
+	_rond(t, 0.8, Color("ffc24e"))
+	# Le banquet, la bibliothèque, la chambre, le trésor.
+	var b := PlanChateau.TABLE
+	draw_rect(_rectangle(Rect2(b.x - b.z, b.y - b.w, b.z * 2.0, b.w * 2.0)), Color("f6e8dc"))
+	for x in PlanChateau.CHAISES_X:
+		for c: float in [-1.0, 1.0]:
+			_rond(Vector2(b.x + x, b.y + c * 1.25), 0.3, Color("c22a5a"))
+	for z: float in [5.35, 18.65]:
+		draw_rect(_rectangle(Rect2(9.2, z - 0.25, 13.6, 0.5)), Color("e2a95e"))
+	_rond(PlanChateau.GLOBE, 0.75, Color("5f8fc8"))
+	b = PlanChateau.PUPITRE
+	draw_rect(_rectangle(Rect2(b.x - b.z, b.y - b.w, b.z * 2.0, b.w * 2.0)), Color("d08a50"))
+	b = PlanChateau.LIT
+	draw_rect(_rectangle(Rect2(b.x - b.z, b.y - b.w, b.z * 2.0, b.w * 2.0)), Color("7a2a8e"))
+	for q in PlanChateau.TAS:
+		_rond(Vector2(q.x, q.y), q.z, Color("f2b93c"))
+	_rond(PlanChateau.COURONNE, 0.8, Color("ffe08a"))
+	# Le jardin d'hiver.
+	for m in PlanChateau.MASSIFS:
+		draw_rect(_rectangle(Rect2(m.x - m.z, m.y - m.w, m.z * 2.0, m.w * 2.0)), Color("58863f"))
+	_rond(PlanChateau.FONTAINE, PlanChateau.FONTAINE_R, Color("9f9cf0"))
+	for s in PlanChateau.BANCS_JARDIN:
+		_rond(Vector2(s.x, s.y), 0.45, Color("f0dccb"))
+	for nom: String in {"hall": 0, "banquet": 0, "biblio": 0, "chambre": 0, "tresor": 0, "jardin": 0}:
+		_ecrire(_vers((PlanChateau.PIECES[nom] as Rect2).get_center() + Vector2(0, 4.6 if nom in ["banquet", "biblio", "chambre", "tresor"] else (3.6 if nom == "hall" else 6.4))), {"hall": "Grand hall", "banquet": "Banquet", "biblio": "Bibliothèque", "chambre": "Chambre royale", "tresor": "Trésor", "jardin": "Jardin d'hiver"}[nom])
+	_ecrire(_vers(Vector2(0, -9.0)), "Salle du trône")
+
+
+## Un rectangle du plan, sur la carte.
+func _rectangle(r: Rect2) -> Rect2:
+	return Rect2(_vers(r.position), r.size * _echelle())
 
 
 func _ecrire(p: Vector2, texte: String, couleur := Color("ffe6bd")) -> void:

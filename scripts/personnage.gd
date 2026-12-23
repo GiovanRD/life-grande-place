@@ -53,6 +53,14 @@ func _ready() -> void:
 	anime.play(REPOS)
 
 
+## Le haut de la tête, et comment elle est tournée : c'est là que se pose la couronne du château.
+func haut_de_la_tete() -> Transform3D:
+	var i := squelette.find_bone("mixamorig_Head")
+	var os := squelette.get_bone_global_pose(i)
+	var b := (squelette.global_basis * os.basis * squelette.get_bone_global_rest(i).basis.inverse()).orthonormalized()
+	return Transform3D(b, squelette.global_transform * os.origin + b * Vector3(0, 0.125, -0.005))
+
+
 ## Le matériau du modèle, avec un liseré doré de contre-jour comme sur le visuel.
 static func _matiere(m: BaseMaterial3D) -> BaseMaterial3D:
 	var n := m.duplicate() as BaseMaterial3D

@@ -82,10 +82,14 @@ func incarner(id: String) -> void:
 	perso.rotation.y = angle
 
 
-## Retour au point et à la vue d'arrivée du lieu.
-func replacer() -> void:
+## Retour au point et à la vue d'arrivée du lieu ; `de` : l'endroit d'où l'on vient, si l'on en ressort par sa porte.
+func replacer(de := "") -> void:
 	position = lieu.depart
 	lacet = lieu.lacet
+	if lieu.arrivees.has(de):
+		var a: Vector3 = lieu.arrivees[de]
+		position = Vector3(a.x, lieu.sol(Vector2(a.x, a.y)), a.y)
+		lacet = deg_to_rad(a.z)
 	tangage = lieu.tangage
 	camera.fov = lieu.champ
 	recul = RECUL
@@ -130,7 +134,7 @@ func _tourner_vue(d: Vector2) -> void:
 	if danse:
 		danse.tourner_vue(d)
 		return
-	if a_table():
+	if assis and not vue.is_empty():
 		_regard = (_regard - d).clamp(Vector2(-0.8, -0.40), Vector2(0.8, 0.60))
 		return
 	lacet = wrapf(lacet - d.x, -PI, PI)
@@ -207,8 +211,9 @@ func se_lever() -> void:
 # --- À une table du casino (voir AuCasino) -------------------------------------------------------------------------------------------
 
 ## Installé à une table ou devant une machine : il ne se déplace plus, jusqu'à ce qu'il se lève.
+## (La vue du trône est « libre » : on repart en marchant.)
 func a_table() -> bool:
-	return assis and not vue.is_empty()
+	return assis and not vue.is_empty() and not vue.has("libre")
 
 
 ## Regarde la même place d'un autre endroit.
@@ -251,27 +256,32 @@ func _vue_de_table() -> Transform3D:
 
 
 ## S'asseoir sur le siège libre le plus proche : il s'en approche, se tourne et prend place. Faux s'il n'y en a pas.
-func s_asseoir(portee := 6.0) -> bool:
-	var trouve := false
+## `lequel` : ce siège-là, où que l'on soit.
+func s_asseoir(portee := 6.0, lequel := -1) -> bool:
+	var trouve := -1
 	var choix := Vector3.ZERO
 	var angle := 0.0
-	for b in lieu.bancs:
+	for i in lieu.bancs.size():
+		if lequel >= 0 and i != lequel:
+			continue
+		var b := lieu.bancs[i]
 		var base := Basis(Vector3.UP, deg_to_rad(b.z))
-		for x: float in [-0.5, 0.0, 0.5]:
+		for x: float in ([0.0] if lieu.seuls.has(i) else [-0.5, 0.0, 0.5]):
 			var p := Vector3(b.x, b.w, b.y) + base * Vector3(x, 0, 0.10)
-			var d := Vector2(p.x - position.x, p.z - position.z).length()
+			var d := Vector2(p.x - position.x, p.z - position.z).length() if lequel < 0 else 0.0
 			if d < portee and (foule == null or foule.proche(p, 0.5) == null) and not autres.values().any(func(a: JoueurDistant) -> bool: return a.visible and a.position.distance_to(p) < 0.5):
 				portee = d
 				choix = p
 				angle = deg_to_rad(b.z)
-				trouve = true
-	if not trouve:
+				trouve = i
+	if trouve < 0:
 		return false
 	se_lever()
 	promener(PackedVector3Array([choix + Vector3(sin(angle), 0, cos(angle)) * 0.7]), "")
 	_siege = choix
 	_siege_lacet = angle
 	_a_siege = true
+	vue = lieu.vues_des_sieges.get(trouve, {})
 	return true
 
 
@@ -479,17 +489,27 @@ func _suivre_route(delta: float) -> Vector2:
 
 
 ## Repousse le joueur hors des obstacles et des habitants, et le garde dans le lieu.
+## Il heurte quelqu'un (`d` : de cette personne à lui, `r` : la distance à garder) : il glisse sur le côté au lieu de buter.
+func _contourner(q: Vector2, d: Vector2, r: float) -> Vector2:
+	var n := d.normalized()
+	var cote := Vector2(-n.y, n.x)
+	if (q - Vector2(position.x, position.z)).dot(cote) < -0.0001:
+		cote = -cote
+	var entre := r - d.length()
+	return q + n * entre + cote * minf(entre, 0.06) * 0.8
+
+
 func _pousser(q: Vector2) -> Vector2:
 	if foule:
 		for h in foule.habitants:
 			var d := q - Vector2(h.position.x, h.position.z)
 			var r := h.rayon + 0.25
 			if d.length_squared() < r * r and d.length_squared() > 0.0001:
-				q = Vector2(h.position.x, h.position.z) + d.normalized() * r
+				q = _contourner(q, d, r)
 	for a: JoueurDistant in autres.values():
 		var d := q - Vector2(a.position.x, a.position.z)
 		if a.visible and d.length_squared() < 0.36 and d.length_squared() > 0.0001:
-			q = Vector2(a.position.x, a.position.z) + d.normalized() * 0.6
+			q = _contourner(q, d, 0.6)
 	return lieu.pousser(q, TAILLE)
 
 
@@ -506,7 +526,7 @@ func placer_camera(delta := 1.0) -> void:
 			voulu = maxf(recul * (k - 1) / 12.0, 0.7)
 			break
 	_recul_vu = lerpf(_recul_vu, voulu, 1.0 - exp(-delta * (18.0 if voulu < _recul_vu else 5.0)))
-	var t := Transform3D(b, pivot + b * Vector3(EPAULE, 0, _recul_vu)) if not a_table() else _vue_de_table()
+	var t := Transform3D(b, pivot + b * Vector3(EPAULE, 0, _recul_vu)) if not assis or vue.is_empty() else _vue_de_table()
 	if _raccord < 1.0:
 		_raccord_attente = 0.0 if commande() != Vector2.ZERO else _raccord_attente - delta
 		if _raccord_attente <= 0.0:

@@ -1,6 +1,6 @@
 class_name Lieu
 extends Node3D
-## Un endroit du monde où l'on marche (la Grande Place, le Lac au papillon, le Casino LIFE, le Théâtre des Ailes). Le joueur, la foule, la danse et la carte
+## Un endroit du monde où l'on marche (la Grande Place, le Lac au papillon, le Casino LIFE, le Théâtre des Ailes, le Château LIFE). Le joueur, la foule, la danse et la carte
 ## lui demandent où est le sol, ce qui arrête les pas, où sont les bancs et par où passer. Un seul lieu est dans la
 ## scène à la fois : Jeu retire l'autre.
 ##
@@ -15,6 +15,7 @@ const LIEUX := {
 	"lac": {"nom": "Lac au papillon", "vers": "vers le Lac au papillon", "dans": "au lac", "aller": "Aller au Lac au papillon"},
 	"casino": {"nom": "Casino LIFE", "vers": "vers le Casino LIFE", "dans": "au casino", "aller": "Aller au Casino LIFE"},
 	"theatre": {"nom": "Théâtre des Ailes", "vers": "vers le Théâtre des Ailes", "dans": "au théâtre", "aller": "Aller au Théâtre des Ailes"},
+	"chateau": {"nom": "Château LIFE", "vers": "vers le Château LIFE", "dans": "au château", "aller": "Aller au Château LIFE"},
 }
 
 const COUCHE_DECOR := 1        # vu par la caméra et par le reflet
@@ -33,6 +34,12 @@ var ouverture := Transform3D.IDENTITY
 var a_ouverture := false
 ## Bancs et sièges : x, z, orientation en degrés (0 : regarde vers +Z), hauteur du sol à cet endroit.
 var bancs: Array[Vector4] = []
+## Les numéros des bancs qui n'ont qu'une place (chaises, tabourets, trône) ; les autres en ont trois.
+var seuls := {}
+## Numéro d'un banc -> la caméra que l'on a quand on y est assis (« oeil », « cible »), si ce n'est pas celle de tous les jours.
+var vues_des_sieges := {}
+## Où l'on arrive quand on sort d'un autre lieu par sa porte : ce lieu -> x, z, orientation (degrés).
+var arrivees := {}
 ## Ce qui arrête les pas : x, z, rayon.
 var obstacles: Array[Vector3] = []
 ## Où danser : x, hauteur, z, rayon libre.
@@ -58,6 +65,7 @@ static func creer(ou: String) -> Lieu:
 		"lac": return Lac.new()
 		"theatre": return Theatre.new()
 		"casino": return Casino.new()
+		"chateau": return Chateau.new()
 	return Place.new()
 
 
@@ -81,6 +89,11 @@ func gene(_p: Vector3) -> bool:
 ## Chemin à pied de `a` à `b`.
 func itineraire(_a: Vector3, b: Vector3) -> PackedVector3Array:
 	return PackedVector3Array([b])
+
+
+## Ce point est-il dans une partie du lieu que l'on voit ? (Au château, les pièces cachées ne sont pas dessinées.)
+func voit(_p: Vector3) -> bool:
+	return true
 
 
 ## Peut-on envoyer le joueur ici depuis la carte ?
@@ -187,7 +200,7 @@ func _creer(nom: String) -> ShaderMaterial:
 		"velours_rouge": return _shader("tissu", {"coeur": Color(0.50, 0.075, 0.05), "bord": Color(0.50, 0.075, 0.05), "travers": 0.03, "soie": 0.6, "gain": 0.85})
 		"lumiere": return _shader("verre", {"image": _uni(), "bruit": _bruit, "teinte": Color(1.0, 0.62, 0.30), "force": 1.55, "halo": 0.0})
 		"lueur_ambre": return _shader("verre", {"image": _uni(), "bruit": _bruit, "teinte": Color(1.0, 0.50, 0.18), "force": 0.62, "halo": 0.9, "coeur": Vector2(0.5, 0.75)})
-		"enseigne_casino", "enseigne_bar", "enseigne_theatre": return _imprime(nom, {"lueur": 1.08, "gain": 0.05})
+		"enseigne_casino", "enseigne_bar", "enseigne_theatre", "enseigne_chateau": return _imprime(nom, {"lueur": 1.08, "gain": 0.05})
 		"neon": return _shader("neon", {"image": load("res://textures/neon.png")})
 		"lanterne": return _shader("verre", {"image": load("res://textures/lanterne.png"), "bruit": _bruit, "force": 0.95, "coeur": Vector2(0.5, 0.52), "halo": 0.34})
 		# Celles du théâtre servent aussi à son entrée, sur la Grande Place.
@@ -199,6 +212,17 @@ func _creer(nom: String) -> ShaderMaterial:
 		"rideau_prune": return _shader("tissu", {"coeur": Color(0.34, 0.05, 0.27), "bord": Color(0.38, 0.055, 0.32), "travers": 0.02, "gain": 0.95, "soie": 0.40, "creux": Color(0.16, 0.04, 0.14)})
 		"aile_scene": return _shader("verre", {"image": load("res://textures/aile_scene.png"), "bruit": _bruit, "force": 0.84, "coeur": Vector2(0.52, 0.42), "halo": 0.25})
 		"papillon_fond": return _shader("neon", {"image": load("res://textures/papillon_fond.png")})
+		# Celles du château, pour sa porte et son pont.
+		"marbre_lisse": return _shader("pierre", {"image": load("res://textures/marbre_veine.png"), "relief": load("res://textures/marbre_relief.png"), "echelle": 0.42, "teinte": Color(1.0, 0.93, 0.86), "force_relief": 0.0, "lustre": 0.20, "gain": 1.10, "blanc": 0.45})
+		"marbre_prune": return _pierre("marbre_noir", 0.24, Color(1.0, 0.52, 0.74), 0.2, 0.40, 2.3)
+		"soierie": return _imprime("damas_prune", {"echelle": 0.62, "gain": 1.25, "lueur": 0.05, "lustre": 0.10, "teinte": Color(0.74, 0.90, 1.18)})
+		"semis": return _imprime("semis", {"gain": 0.75, "lueur": 0.16, "lustre": 0.06})
+		"blason": return _imprime("blason", {"gain": 0.95, "lueur": 0.16, "trou": 1.0})
+		"cierge": return _shader("verre", {"image": _uni(), "bruit": _bruit, "teinte": Color(1.0, 0.86, 0.66), "force": 0.92, "halo": 0.0})
+		"papillon_or": return _shader("neon", {"image": load("res://textures/neon.png")})
+		"exotique": return _shader("feuillage", {"image": load("res://textures/feuillage_casino.png"), "gain": 1.75, "teinte": Color(0.82, 1.0, 0.50), "brume": 0.0})
+		"fleurs": return _shader("feuillage", {"image": load("res://textures/feuillage_casino.png"), "gain": 1.15, "teinte": Color(1.0, 0.92, 1.0), "brume": 0.0})
+		"seuil": return _shader("seuil", {"image": load("res://textures/seuil.png")})
 	push_error("Matière inconnue : " + nom)
 	return null
 

@@ -65,6 +65,11 @@ const CASINO := Vector3(9.55, 23.2, -144.8)
 ## Celle du Théâtre des Ailes, en face.
 const THEATRE := Vector3(-9.10, 22.4, 146.0)
 
+## Le pont de marbre qui mène au Château LIFE, sous le grand arc du palais : hauteur, demi-largeur, et ses deux bouts (z).
+const PONT_H := 0.17
+const PONT_DEMI := 1.62
+const PONT_Z := Vector2(-22.6, -17.4)
+
 ## Motif d'or dans le sol, face au joueur : centre et demi-tailles.
 const ROSACE := Vector2(-2.05, 12.7)
 const ROSACE_TAILLE := Vector2(1.45, 1.35)
@@ -117,3 +122,8 @@ static func viaduc(points: Array[Vector2], t: float) -> Array[Vector2]:
 static func dans_la_place(p: Vector2, marge := 0.0) -> bool:
 	var rz := (BORD_Z_PALAIS if p.y < 0.0 else BORD_Z_JARDIN) - marge
 	return Vector2(p.x / (BORD_X - marge), p.y / rz).length_squared() < 1.0
+
+
+## Sur le pont du château, ou sous sa porte.
+static func sur_le_pont(p: Vector2, marge := 0.0) -> bool:
+	return p.y < PONT_Z.y + 0.9 and p.y > PONT_Z.x - 1.7 and absf(p.x - AXE_PALAIS) < PONT_DEMI - marge

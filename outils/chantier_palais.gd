@@ -106,7 +106,7 @@ func _grand_arc() -> void:
 		trous.append(Fabrique.ouverture(8.05 * c, 1.0, 0.0, 3.7, 1.7, true))
 	f.mur("marbre", -10.5, 10.5, -0.6, dessus, trous, z, 1.0, 0.9)
 	for o: Dictionary in trous:
-		f.vitrail("vitrail", o, z - 0.95, 1.0)
+		f.vitrail("vitrail", o, z - 0.95, 1.0, 5.1 if o["l"] > 2.0 else -INF)        # au milieu : la porte du château
 		var c := Fabrique.contour(o, 0.0, z + 0.04)
 		f.moulure("or", c, Fabrique.rect(0.16, 0.16), Vector3(0, 0, 1))
 		f.moulure("marbre", Fabrique.contour(o, 0.26, z + 0.04), Fabrique.rect(0.22, 0.24), Vector3(0, 0, 1))
@@ -114,8 +114,7 @@ func _grand_arc() -> void:
 		# Meneaux du vitrail.
 		if o["l"] > 2.0:
 			for x: float in [-1.0, 1.0]:
-				f.boite("marbre", Vector3(o["x"] + x, 3.2, z - 0.75), Vector3(0.22, 6.8, 0.3), 1.0)
-			f.boite("or", Vector3(o["x"], 4.9, z - 0.7), Vector3(6.0, 0.16, 0.2), 1.0)
+				f.boite("marbre", Vector3(o["x"] + x, 5.85, z - 0.75), Vector3(0.22, 1.5, 0.3), 1.0)
 	# Piliers et contreforts qui montent jusqu'à l'arc.
 	for u: float in [-9.55, -6.8, -3.45, 3.45, 6.8, 9.55]:
 		var h := arc_h(u) - 0.3

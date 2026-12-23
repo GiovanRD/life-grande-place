@@ -98,6 +98,10 @@ func faire(geste: String, duree: float) -> void:
 		_geste_depuis = _heure()
 
 
+func est_assis() -> bool:
+	return not _suite.is_empty() and int(_suite[_suite.size() - 1][5]) == ASSIS
+
+
 ## Il bouche la vue : on ne le dessine pas cette fois-ci (à redire à chaque image).
 func cacher() -> void:
 	_cache = true

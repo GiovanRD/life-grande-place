@@ -502,7 +502,8 @@ func _ouvrir_gestes(titre: String, gestes: Dictionary) -> void:
 
 
 func _ouvrir_liste(titre: String, y: float, choix: Array, action: Callable) -> void:
-	var c := _ouvrir(titre, Rect2(1010, y, 386, 74 + choix.size() * 58), Vector2(1, 0.5))
+	var haut := 74 + choix.size() * 58
+	var c := _ouvrir(titre, Rect2(1010, clampf(y, 84.0, maxf(758.0 - haut, 84.0)), 386, haut), Vector2(1, 0.5))        # une longue liste ne déborde pas de l'écran
 	if c == null:
 		return
 	for i in choix.size():
@@ -515,6 +516,8 @@ func _ouvrir_interactions() -> void:
 	var choix := [["danser", "Inviter à danser"], ["saluer", "Saluer quelqu'un"], ["discuter", "Faire la conversation"], ["asseoir", "S'asseoir"], ["retrouver", "Retrouver un habitant…"]]
 	if lieu.id == "theatre":
 		choix.push_front(["instrument", "Jouer d'un instrument…"])
+	elif lieu.id == "chateau":
+		choix.push_front(["trone", "Monter sur le trône"])
 	_ouvrir_liste("Interactions", 212, choix,
 		func(q: String) -> void:
 			if q == "retrouver":

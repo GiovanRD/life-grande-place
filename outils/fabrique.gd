@@ -303,8 +303,8 @@ func mur(m: String, x0: float, x1: float, bas: float, haut: Callable, trous: Arr
 				carre(s, k, k + 1, k + np + 2, k + np + 1)
 
 
-## Vitrail derrière une ouverture : l'image couvre tout l'arc.
-func vitrail(m: String, o: Dictionary, z: float, lueur := 1.0) -> void:
+## Vitrail derrière une ouverture : l'image couvre tout l'arc. `depuis` : n'en garder que le haut (une porte est dessous).
+func vitrail(m: String, o: Dictionary, z: float, lueur := 1.0, depuis := -INF) -> void:
 	var s := surface(m)
 	var h: float = o["n"] + o["t"] - o["b"]
 	var debut := s.v.size()
@@ -312,7 +312,7 @@ func vitrail(m: String, o: Dictionary, z: float, lueur := 1.0) -> void:
 	for i in n + 1:
 		var x: float = o["x"] + lerpf(-o["l"], o["l"], float(i) / n)
 		for j in 2:
-			var y: float = o["b"] if j == 0 else arc(o, x)
+			var y: float = maxf(o["b"], depuis) if j == 0 else arc(o, x)
 			sommet(s, Vector3(x, y, z), Vector3(0, 0, 1), Vector2(float(i) / n, 1.0 - (y - o["b"]) / h))
 			s.uv2[s.uv2.size() - 1] = Vector2(lueur, o["x"])
 	for i in n:

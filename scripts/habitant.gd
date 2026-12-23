@@ -171,7 +171,9 @@ func _process(delta: float) -> void:
 		elif loin > 8.5:
 			tous_les = 2
 		_corps.layers = Lieu.COUCHE_DECOR if l < (lieu.reflet_des_gens if lieu else 12.0) else Lieu.COUCHE_SANS_REFLET        # de loin, son reflet ne se voit pas
-		visible = l < [1000.0, 50.0, 28.0][Lieu.allege]
+		visible = l < [1000.0, 50.0, 28.0][Lieu.allege] and (lieu == null or lieu.voit(position))
+		if not visible:
+			tous_les = 12
 	_se_voiler(delta)
 	if occupe > 0.0:
 		occupe -= delta
@@ -220,6 +222,21 @@ func demenager(p: Vector3, lacet: float) -> void:
 	_ailleurs = true
 	_pause = 0.0
 	_retour.clear()
+
+
+## Quelqu'un monte sur le trône, en `p` : il se tourne vers lui, s'incline, puis applaudit.
+func honorer(p: Vector3) -> void:
+	occupe = 10.0
+	regarde = p
+	await get_tree().create_timer(0.7 + _alea.randf() * 0.9).timeout
+	if not geste.mene():
+		geste.jouer("reverence", 3.0)
+	await get_tree().create_timer(3.2 + _alea.randf() * 0.5).timeout
+	if not geste.mene():
+		geste.jouer("applaudir", 3.0 + _alea.randf() * 1.5)
+	await get_tree().create_timer(6.0).timeout
+	if not geste.mene():
+		demenager(_chez, _chez_lacet)                                    # il se retourne vers ses amis
 
 
 ## Il est à sa place, et n'a plus à marcher.

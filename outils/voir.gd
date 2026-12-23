@@ -10,7 +10,7 @@ func _initialize() -> void:
 func _t() -> void:
 	var a := Array(OS.get_cmdline_user_args())
 	var ou := "place"
-	for autre: String in ["lac", "casino", "theatre"]:
+	for autre: String in ["lac", "casino", "theatre", "chateau"]:
 		if a.has(autre):
 			ou = autre
 			a.erase(autre)
@@ -40,6 +40,10 @@ func _t() -> void:
 	cam.fov = lieu.champ
 	root.add_child(cam)
 	cam.make_current()
+	for m: String in a.duplicate():                          # « champ=80 » : un autre angle de vue
+		if m.begins_with("champ="):
+			cam.fov = m.trim_prefix("champ=").to_float()
+			a.erase(m)
 	var vues := a.slice(1) if a.size() > 1 else ["visuel"]
 	for i in vues.size():
 		if vues[i] == "visuel":

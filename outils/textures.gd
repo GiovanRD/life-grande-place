@@ -10,13 +10,15 @@ const DESSINS := {
 	"fleche": [256, 1024, 2, false], "icones": [512, 512, 2, true], "piece": [128, 128, 8, true],
 	"statue_haute": [1024, 768, 2, false], "statue_basse": [768, 768, 2, false], "lanterne": [256, 256, 2, false], "feuillage_lac": [1024, 1024, 2, true],
 }
+const VUES: Array[String] = ["place", "lac", "casino", "theatre"]
 const PORTRAITS: Array[String] = ["yuston", "niham", "seigneur", "miss_tea"]
 const CALCULS := {
 	"dalles": [2048, 2048], "marbre": [1024, 1024], "roche": [512, 512], "ciel": [4096, 1024],
 	"ciel_lac": [4096, 1024], "planches": [1024, 1024], "verrieres": [1024, 512],
 	"marbre_noir": [2048, 2048], "opus": [2048, 2048], "travertin": [1024, 1024], "ciel_theatre": [4096, 1024], "damas": [1024, 1024], "voute": [1024, 1024], "onyx": [1024, 512],
+	"dallage": [2048, 2048], "marbre_veine": [1024, 1024], "parquet": [1024, 1024], "globe": [512, 256],
 }
-const SANS_RELIEF: Array[String] = ["ciel", "ciel_lac", "ciel_theatre", "verrieres", "damas", "voute", "onyx"]
+const SANS_RELIEF: Array[String] = ["ciel", "ciel_lac", "ciel_theatre", "verrieres", "damas", "voute", "onyx", "dallage", "globe", "marbre_veine"]
 
 
 func _initialize() -> void:
@@ -28,11 +30,11 @@ func _peindre() -> void:
 	var voulues := OS.get_cmdline_user_args()
 	if voulues.is_empty() or "bruit" in voulues:
 		_bruit()
-	var dessins := DESSINS.merged(PeintreCasino.DESSINS).merged(PeintreTheatre.IMAGES)
+	var dessins := DESSINS.merged(PeintreCasino.DESSINS).merged(PeintreTheatre.IMAGES).merged(PeintreChateau.TOILES)
 	for nom: String in dessins:
-		if voulues.is_empty() or nom in voulues or ("casino" in voulues and nom in PeintreCasino.DESSINS) or ("theatre" in voulues and nom in PeintreTheatre.IMAGES):
+		if voulues.is_empty() or nom in voulues or ("casino" in voulues and nom in PeintreCasino.DESSINS) or ("theatre" in voulues and nom in PeintreTheatre.IMAGES) or ("chateau" in voulues and nom in PeintreChateau.TOILES):
 			var d: Array = dessins[nom]
-			var p: Peintre = PeintreTheatre.new() if nom in PeintreTheatre.IMAGES else PeintreCasino.new() if nom in PeintreCasino.DESSINS else (PeintreLac.new() if nom in PeintreLac.SUJETS else Peintre.new())
+			var p: Peintre = PeintreChateau.new() if nom in PeintreChateau.TOILES else PeintreTheatre.new() if nom in PeintreTheatre.IMAGES else PeintreCasino.new() if nom in PeintreCasino.DESSINS else (PeintreLac.new() if nom in PeintreLac.SUJETS else Peintre.new())
 			p.sujet = nom
 			var im := await _photo(p, Vector2i(d[0], d[1]) * d[2], d[3])
 			im.resize(d[0], d[1], Image.INTERPOLATE_LANCZOS)
@@ -40,11 +42,23 @@ func _peindre() -> void:
 				_rendre_opaque(im)
 			_garder(im, nom)
 	for nom: String in CALCULS:
-		if voulues.is_empty() or nom in voulues:
+		if voulues.is_empty() or nom in voulues or ("chateau" in voulues and nom in ["dallage", "parquet", "globe", "marbre_veine"]):
 			var taille := Vector2i(CALCULS[nom][0], CALCULS[nom][1])
 			_garder(await _calcul(nom, taille, null), nom)
 			if nom not in SANS_RELIEF:
 				_garder(await _calcul("relief", taille, ImageTexture.create_from_image(Image.load_from_file(DOSSIER + nom + ".png"))), nom + "_relief")
+	if voulues.is_empty() or "soie" in voulues or "chateau" in voulues:              # la soie des murs du château
+		_garder(await _calcul("teinture", Vector2i(1024, 1024), _image(DOSSIER + "damas.png")), "damas_prune")
+	if voulues.is_empty() or "seuil" in voulues or "chateau" in voulues:             # ce que l'on voit par la porte du château, depuis la place
+		var vue := Image.load_from_file(ProjectSettings.globalize_path("res://outils/tableaux/seuil.jpg"))
+		vue.resize(1024, 1024, Image.INTERPOLATE_LANCZOS)
+		_garder(vue, "seuil")
+	if voulues.is_empty() or "tableaux" in voulues or "chateau" in voulues:          # quatre vues du jeu, peintes à l'huile
+		var mur := Image.create(2048, 1152, false, Image.FORMAT_RGBA8)
+		for i in VUES.size():
+			var toile := await _calcul("tableau", Vector2i(1024, 576), _image("res://outils/tableaux/%s.jpg" % VUES[i]))
+			mur.blit_rect(toile, Rect2i(0, 0, 1024, 576), Vector2i(i % 2 * 1024, i / 2 * 576))
+		_garder(mur, "tableaux")
 	for nom in PORTRAITS:
 		if voulues.is_empty() or "portraits" in voulues:
 			var v := _studio(nom)
@@ -103,6 +117,10 @@ func _calcul(nom: String, taille: Vector2i, source: Texture2D) -> Image:
 		m.set_shader_parameter("source", source)
 	r.material = m
 	return await _photo(r, taille, true)
+
+
+func _image(chemin: String) -> ImageTexture:
+	return ImageTexture.create_from_image(Image.load_from_file(ProjectSettings.globalize_path(chemin)))
 
 
 func _photo(contenu: CanvasItem, taille: Vector2i, transparent: bool) -> Image:

@@ -4,7 +4,7 @@ extends Node3D
 ## habitants, ouvre le choix du personnage, puis relie le joueur, ses amis du salon, les danses et l'interface. Le profil (personnage, nom, pièces, réglages) est
 ## gardé dans user://profil.cfg.
 ##
-## Options de test : -- --direct (sans l'écran de choix), --lieu lac, casino ou theatre, --perso niham, --pseudo Nom, --neuf (n'utilise ni
+## Options de test : -- --direct (sans l'écran de choix), --lieu lac, casino, theatre ou chateau, --perso niham, --pseudo Nom, --neuf (n'utilise ni
 ## n'écrit le profil), --relais adresse.
 
 signal pret
@@ -37,6 +37,8 @@ var perso := "yuston"
 var pseudo := ""
 var pieces := 2500
 var attrapes := 0
+
+var cour: AuChateau                        # le joueur au château ; null ailleurs
 
 var _neuf := false
 var _t := 0.0
@@ -104,7 +106,7 @@ func _souffler() -> void:
 
 
 func _s_illumine(ou: String) -> String:
-	return {"place": "La Grande Place s'illumine…", "lac": "Le Lac au papillon s'illumine…", "casino": "Le Casino LIFE allume ses lustres…", "theatre": "Le Théâtre des Ailes déploie ses vitraux…"}[ou]
+	return {"place": "La Grande Place s'illumine…", "lac": "Le Lac au papillon s'illumine…", "casino": "Le Casino LIFE allume ses lustres…", "theatre": "Le Théâtre des Ailes déploie ses vitraux…", "chateau": "Le Château LIFE ouvre ses portes…"}[ou]
 
 
 func _montrer_voile(texte: String) -> void:
@@ -159,6 +161,9 @@ func _batir(ou: String) -> void:
 	elif ou == "theatre":
 		scene = AuTheatre.creer(self)
 		add_child(scene)
+	elif ou == "chateau":
+		cour = AuChateau.creer(self)
+		add_child(cour)
 
 
 func _quitter_lieu() -> void:
@@ -170,6 +175,10 @@ func _quitter_lieu() -> void:
 		scene.partir()
 		scene.free()
 		scene = null
+	if cour:
+		cour.partir()
+		cour.free()
+		cour = null
 	for d: Duo in _duos.values():
 		d.arreter(0.0)
 	_duos.clear()
@@ -184,7 +193,7 @@ func _quitter_lieu() -> void:
 
 
 ## Passe d'un lieu à l'autre, derrière un voile. `vue` : montrer d'abord le panorama du visuel.
-func voyager(ou: String, vue := true) -> void:
+func voyager(ou: String, vue := true, par_la_porte := false) -> void:
 	if _voyage or accueil or ou not in Reseau.LIEUX or ou == lieu.id or joueur.danse:
 		return
 	_voyage = true
@@ -204,8 +213,11 @@ func voyager(ou: String, vue := true) -> void:
 	t.tween_property(fond, "modulate:a", 1.0, 0.35)
 	await t.finished
 	await _souffler()
+	var de := lieu.id if par_la_porte else ""
 	_quitter_lieu()
 	await _batir(ou)
+	if de != "":
+		joueur.replacer(de)
 	lieu.taille_reflet([256, 208, 160][Lieu.allege])
 	if vue and lieu.a_ouverture:
 		joueur.raccorder(lieu.ouverture, 2.6, 2.4)
@@ -272,7 +284,9 @@ func disponible() -> int:
 
 ## Ce qu'on peut faire ici : les tables du casino, la scène du théâtre, ou rien (null).
 func sur_place() -> Node:
-	return casino if casino else scene
+	if casino:
+		return casino
+	return scene if scene else cour
 
 
 ## Installé à une table, devant une machine ou à un instrument.
@@ -352,7 +366,8 @@ func _construire_interface() -> void:
 	interface.signaler("Jouez à plusieurs : le bouton aux deux silhouettes, en bas à droite.")
 	interface.signaler("Le Lac au papillon : par l'arche fleurie ou le bouton Promenades.")
 	interface.signaler("Le Casino LIFE : entrée illuminée sur la Grande Place, ou bouton Promenades. Six tables où jouer à plusieurs, et des machines à sous.")
-	interface.signaler("Nouveau : le Théâtre des Ailes ! Montez sur scène, prenez un instrument et jouez ensemble. Portail aux ailes d'or sur la Grande Place, ou bouton Promenades.")
+	interface.signaler("Le Théâtre des Ailes : montez sur scène, prenez un instrument et jouez ensemble. Portail aux ailes d'or sur la Grande Place, ou bouton Promenades.")
+	interface.signaler("Nouveau : le Château LIFE ! Passez le pont de marbre, au pied du palais, et poussez la visite jusqu'au trône : s'y asseoir, c'est porter la couronne.")
 	interface.geste_choisi.connect(func(nom: String, duree: float) -> void: _faire(nom, duree))
 	interface.interaction.connect(_interagir)
 	interface.promenade.connect(_partir_en_promenade)
@@ -512,6 +527,10 @@ func _interagir(quoi: String) -> void:
 	if quoi == "asseoir":
 		if not joueur.s_asseoir():
 			interface.annoncer("Il n'y a pas de siège libre tout près.")
+		return
+	if quoi == "trone":
+		if cour:
+			cour.jouer(true)
 		return
 	if quoi.begins_with("instrument "):
 		if scene:
@@ -878,7 +897,7 @@ func _process(delta: float) -> void:
 	for ou: String in lieu.passages:
 		var z: Vector4 = lieu.passages[ou]
 		if joueur.libre and joueur.danse == null and accueil == null and not au_jeu() and Vector2(joueur.position.x - z.x, joueur.position.z - z.z).length() < z.w:
-			voyager(ou)
+			voyager(ou, true, true)
 			return
 	# Réglage automatique : si l'image rame plusieurs secondes de suite, on retire des détails. (Baisser la résolution ne
 	# sert à rien ici : c'est le nombre d'objets qui coûte, et l'image intermédiaire double le temps sur un petit PC.)

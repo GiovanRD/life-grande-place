@@ -4,6 +4,7 @@ extends SceneTree
 ##   outils\tester.ps1 -Script res://outils/batir.gd -Suite "lac [statue barque0 …]"        # le Lac au papillon
 ##   outils\tester.ps1 -Script res://outils/batir.gd -Suite "casino [bar salle …]"          # le Casino LIFE
 ##   outils\tester.ps1 -Script res://outils/batir.gd -Suite "theatre [scene jardin …]"    # le Théâtre des Ailes
+##   outils\tester.ps1 -Script res://outils/batir.gd -Suite "chateau [trone_murs sol …]"  # le Château LIFE
 ##   (ses instruments sont des sections à part, enregistrées dans instruments/ : « theatre i_piano i_objet_violon … »)
 ## À relancer après un changement dans un plan, fabrique.gd ou un des chantiers. Avec des noms de sections, seules
 ## celles-ci sont recalculées (essais rapides) ; sans rien, tout est refait.
@@ -21,7 +22,7 @@ func _batir() -> void:
 	var t := Time.get_ticks_msec()
 	var choix := Array(OS.get_cmdline_user_args())
 	var place := true
-	for ou: String in ["lac", "casino", "theatre"]:
+	for ou: String in ["lac", "casino", "theatre", "chateau"]:
 		if choix.has(ou):
 			choix.erase(ou)
 			dossier = "res://decor_%s/" % ou
@@ -43,6 +44,8 @@ func _batir() -> void:
 		var luthier := ChantierInstruments.new()
 		luthier.batir(f)
 		reperes = luthier.poses
+	elif dossier == "res://decor_chateau/":
+		ChantierChateau.new().batir(f)
 	elif not place:
 		ChantierLac.new().batir(f)
 	else:
@@ -71,6 +74,8 @@ func _batir() -> void:
 		print("  %-24s %7d sommets %7d triangles %6d ms" % [cle, s.v.size(), s.idx.size() / 3, Time.get_ticks_msec() - debut])
 	if place and (choix.is_empty() or choix.has("sol")):
 		_sol(f, espace)
+	if dossier == "res://decor_chateau/" and (choix.is_empty() or choix.has("sol")):
+		_sol_chateau(f, espace)
 	_lueurs(f)
 	print("eclaire en ", Time.get_ticks_msec() - t, " ms : ", total, " sommets, ", triangles, " triangles")
 	quit(0)
@@ -84,6 +89,26 @@ func _sol(f: Fabrique, espace: PhysicsDirectSpaceState3D) -> void:
 		for x in n:
 			var p := Vector3((x + 0.5) / n * 64.0 - 32.0, 0.02, (y + 0.5) / n * 64.0 - 28.0)
 			var c := f.lumiere(espace, p, Vector3.UP) if Plan.dans_la_place(Vector2(p.x, p.z), -1.5) else Color(0.4, 0.3, 0.5)
+			im.set_pixel(x, y, Color(sqrt(minf(c.r, 4.0) / 4.0), sqrt(minf(c.g, 4.0) / 4.0), sqrt(minf(c.b, 4.0) / 4.0)))
+	ResourceSaver.save(ImageTexture.create_from_image(im), dossier + "lumiere_sol.res", ResourceSaver.FLAG_COMPRESS)
+
+
+## La même chose pour le château : 50 m x 66 m. Dans l'épaisseur des murs, on prend la lumière du bord de la pièce.
+func _sol_chateau(f: Fabrique, espace: PhysicsDirectSpaceState3D) -> void:
+	var im := Image.create(125, 165, false, Image.FORMAT_RGB8)
+	for y in 165:
+		for x in 125:
+			var p := Vector2(-26.0 + (x + 0.5) * 0.4, -47.0 + (y + 0.5) * 0.4)
+			var mieux := p
+			var d := INF
+			for r: Rect2 in PlanChateau.PIECES.values() + PlanChateau.PORTES.map(func(q: Array) -> Rect2: return PlanChateau.passage(q)):
+				var q := p.clamp(r.position + Vector2.ONE * 0.08, r.end - Vector2.ONE * 0.08)
+				if q.distance_to(p) < d:
+					d = q.distance_to(p)
+					mieux = q
+			if d > 1.6:
+				continue
+			var c := f.lumiere(espace, Vector3(mieux.x, 0.02, mieux.y), Vector3.UP)
 			im.set_pixel(x, y, Color(sqrt(minf(c.r, 4.0) / 4.0), sqrt(minf(c.g, 4.0) / 4.0), sqrt(minf(c.b, 4.0) / 4.0)))
 	ResourceSaver.save(ImageTexture.create_from_image(im), dossier + "lumiere_sol.res", ResourceSaver.FLAG_COMPRESS)
 
