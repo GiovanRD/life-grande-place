@@ -1,11 +1,12 @@
-# Fabrique l'application iPhone sur un Mac de GitHub, l'essaie dans un iPhone simulé, puis la pose sur la page
-# « Version iPhone ». Elle n'est pas signée : c'est Sideloadly (ou AltStore) qui la signe avec l'identifiant Apple de
+# À chaque envoi sur « main » : fabrique l'application iPhone sur un Mac de GitHub, l'essaie dans un iPhone simulé, puis la
+# pose sur la page « Version iPhone ». Si le jeu ne s'affiche pas dans l'iPhone simulé, l'ancienne version reste en ligne.
+# Elle n'est pas signée : c'est Sideloadly (ou AltStore) qui la signe avec l'identifiant Apple de
 # chacun, au moment de l'installer.
 name: Version iPhone
 
 on:
   push:
-    branches: [iphone]
+    branches: [main, iphone]
     paths-ignore:
       - "**.md"
   workflow_dispatch:
@@ -175,7 +176,7 @@ jobs:
     needs: fabriquer
     if: needs.fabriquer.outputs.simulateur != ''
     runs-on: ${{ needs.fabriquer.outputs.simulateur == 'x86_64' && 'macos-26-intel' || 'macos-26' }}
-    timeout-minutes: 40
+    timeout-minutes: 60
     steps:
       - uses: actions/download-artifact@v4
         with:
@@ -196,21 +197,29 @@ jobs:
           xcrun simctl launch --stdout="$PWD/vues/film.txt" --stderr="$PWD/vues/film_e.txt" "$TEL" "$IDENTIFIANT"
           for s in 1 2 3; do sleep 15; xcrun simctl io "$TEL" screenshot --type=jpeg "vues/film_$s.jpg"; done
           xcrun simctl terminate "$TEL" "$IDENTIFIANT" || echo "::warning::Le jeu s'était arrêté pendant le film."
-          # Le premier affichage de la place est très long sans carte graphique : on lui laisse douze minutes, et on note ce
+          # Le premier affichage de la place est très long sans carte graphique : on s'arrête dès qu'elle est là, et on note ce
           # que le jeu est en train de faire (piles d'appels) pour distinguer « lent » de « bloqué ».
           xcrun simctl launch --stdout="$PWD/vues/jeu.txt" --stderr="$PWD/vues/jeu_e.txt" "$TEL" "$IDENTIFIANT" --verbose --log-file "$PWD/vues/journal.txt" -- --neuf --direct
-          for s in $(seq 1 16); do
+          affiche=non
+          for s in $(seq 1 24); do
             sleep 45
             xcrun simctl io "$TEL" screenshot --type=jpeg "vues/jeu_$s.jpg"
             pid=$(pgrep -x LIFE | head -n 1 || true)
-            [ -n "$pid" ] || { echo "::warning::Le jeu ne tourne plus après $((s * 45)) s."; break; }
+            [ -n "$pid" ] || { echo "::error::Le jeu s'est arrêté tout seul (photo $s)."; affiche=non; break; }
             echo "$s : $(ps -o %cpu=,rss=,time= -p "$pid")" >> vues/charge.txt
+            # L'écran de chargement, presque uni, pèse moins de 100 Ko ; la place, plus de 1,5 Mo.
+            if [ "$(stat -f %z "vues/jeu_$s.jpg")" -gt 600000 ]; then
+              [ "$affiche" = oui ] && break
+              affiche=oui
+            fi
             case $s in 2|6|12) sample "$pid" 3 -file "$PWD/vues/pile_$s.txt" > /dev/null 2>&1 || true ;; esac
           done
           xcrun simctl terminate "$TEL" "$IDENTIFIANT" || echo "::warning::Le jeu s'était arrêté tout seul."
           cat vues/film.txt vues/film_e.txt vues/jeu.txt vues/jeu_e.txt vues/journal.txt | grep -E "ERROR|error|SHADER|rror" | sort | uniq -c | head -n 40 > vues/erreurs.txt || true
           ls -la vues ~/Library/Logs/DiagnosticReports 2>/dev/null || true
           cp ~/Library/Logs/DiagnosticReports/LIFE* vues/ 2>/dev/null || true
+          if [ "$affiche" != oui ]; then echo "::error::La Grande Place ne s'est jamais affichée dans l'iPhone simulé."; exit 1; fi
+          echo "::notice::La Grande Place s'affiche dans l'iPhone simulé (photo $s)."
 
       - uses: actions/upload-artifact@v4
         if: always()
@@ -221,7 +230,7 @@ jobs:
 
   publier:
     needs: [fabriquer, essayer]
-    if: always() && needs.fabriquer.result == 'success'
+    if: always() && needs.fabriquer.result == 'success' && (needs.essayer.result == 'success' || needs.essayer.result == 'skipped')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
@@ -239,7 +248,7 @@ jobs:
         run: |
           titre="Version iPhone à essayer ($(TZ=Europe/Paris date '+%d/%m/%Y %H:%M'))"
           cat > notes.md <<'F'
-          Pour l'installer, il faut un ordinateur, un câble et [Sideloadly](https://sideloadly.io). La marche à suivre est dans [docs/IPHONE.md](https://github.com/GiovanRD/life-grande-place/blob/iphone/docs/IPHONE.md).
+          Pour l'installer, il faut un ordinateur, un câble et [Sideloadly](https://sideloadly.io). La marche à suivre est dans [docs/IPHONE.md](https://github.com/GiovanRD/life-grande-place/blob/main/docs/IPHONE.md).
 
           Sur Windows, prends plutôt la [dernière version Windows](https://github.com/GiovanRD/life-grande-place/releases/tag/derniere-version).
           F

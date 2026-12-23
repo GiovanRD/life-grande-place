@@ -15,6 +15,8 @@ des membres en viennent.
 **Testeurs :** page *Releases*, « Dernière version à tester », télécharger `LIFE_Grande_Place_Windows.zip`
 (pas « Source code »), tout dézipper, puis lancer `LIFE_Grande_Place.exe`.
 
+**Sur iPhone :** la marche à suivre est dans [docs/IPHONE.md](docs/IPHONE.md).
+
 **Depuis le projet :** double-cliquer sur `Lancer LIFE Grande Place.bat` (il faut Godot 4.7.2 sur le PC, et Git LFS
 pour récupérer les images et les modèles).
 
