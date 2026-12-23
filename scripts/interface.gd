@@ -38,6 +38,11 @@ var _journal: VBoxContainer
 var _panneau: Control
 var _panneau_nom := ""
 var _annonce: Cadre
+var place_annonces := Vector2(0.5, 84):      # leur centre (part de la largeur) et leur haut : un écran peut les décaler
+	set(v):
+		place_annonces = v
+		if is_instance_valid(_annonce):
+			_poser_annonce(_annonce.size.x)
 var _eclair: ColorRect
 var _nouvelles: Array[String] = []
 var _bulles: Array[Dictionary] = []
@@ -287,17 +292,21 @@ func signaler(texte: String) -> void:
 
 
 ## Un court message en haut de l'écran.
+func _poser_annonce(large: float) -> void:
+	_annonce.anchor_left = place_annonces.x
+	_annonce.anchor_right = place_annonces.x
+	_annonce.offset_left = -large * 0.5
+	_annonce.offset_right = large * 0.5
+	_annonce.offset_top = place_annonces.y
+	_annonce.offset_bottom = place_annonces.y + 46
+
+
 func annoncer(texte: String) -> void:
 	if is_instance_valid(_annonce):
 		_annonce.queue_free()
 	var large := Cadre.police().get_string_size(texte, HORIZONTAL_ALIGNMENT_LEFT, -1, 20).x + 60.0
 	_annonce = Cadre.creer(Rect2(0, 0, large, 46))
-	_annonce.anchor_left = 0.5
-	_annonce.anchor_right = 0.5
-	_annonce.offset_left = -large * 0.5
-	_annonce.offset_right = large * 0.5
-	_annonce.offset_top = 84
-	_annonce.offset_bottom = 130
+	_poser_annonce(large)
 	_zone.add_child(_annonce)
 	var l := Cadre.texte(texte, 20, Cadre.CREME, true)
 	l.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -496,12 +505,13 @@ func _ouvrir_gestes(titre: String, gestes: Dictionary) -> void:
 
 
 func _ouvrir_liste(titre: String, y: float, choix: Array, action: Callable) -> void:
-	var haut := 74 + choix.size() * 58
+	var pas := minf(58.0, 612.0 / choix.size())             # une très longue liste se serre un peu
+	var haut := 74 + choix.size() * pas
 	var c := _ouvrir(titre, Rect2(1010, clampf(y, 84.0, maxf(758.0 - haut, 84.0)), 386, haut), Vector2(1, 0.5))        # une longue liste ne déborde pas de l'écran
 	if c == null:
 		return
 	for i in choix.size():
-		bouton(c, Rect2(20, 58 + i * 58, 346, 50), choix[i][1], func() -> void:
+		bouton(c, Rect2(20, 58 + i * pas, 346, pas - 8.0), choix[i][1], func() -> void:
 			fermer()
 			action.call(choix[i][0]))
 
@@ -512,6 +522,10 @@ func _ouvrir_interactions() -> void:
 		choix.push_front(["instrument", "Jouer d'un instrument…"])
 	elif lieu.id == "chateau":
 		choix.push_front(["trone", "Monter sur le trône"])
+	elif lieu.id == "viperia":
+		choix.push_front(["chaudron", "Mélanger une potion"])
+	elif lieu.id == "psykoria":
+		choix.push_front(["bol", "Prendre un bol chez Ajjumma"])
 	_ouvrir_liste("Interactions", 212, choix,
 		func(q: String) -> void:
 			if q == "retrouver":
@@ -534,7 +548,7 @@ func _ouvrir_promenades() -> void:
 	for nom: String in lieu.promenades:
 		choix.append([nom, nom])
 	for ou: String in Lieu.LIEUX:
-		if ou != lieu.id:
+		if ou != lieu.id and not Lieu.LIEUX[ou].has("cache"):
 			choix.append(["> " + ou, Lieu.LIEUX[ou]["aller"]])
 	_ouvrir_liste("Promenades", 330 - 29 * (choix.size() - 4), choix, func(q: String) -> void: promenade.emit(q))
 

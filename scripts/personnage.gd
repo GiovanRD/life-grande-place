@@ -19,6 +19,10 @@ var id := ""
 var geste: Geste
 var anime: AnimationPlayer
 var squelette: Skeleton3D
+var taille := 1.0:                 # d'une potion de Vipéria (voir Envoutement)
+	set(v):
+		taille = v
+		scale = Vector3.ONE * v
 var _ombre: MeshInstance3D
 
 
@@ -58,7 +62,7 @@ func haut_de_la_tete() -> Transform3D:
 	var i := squelette.find_bone("mixamorig_Head")
 	var os := squelette.get_bone_global_pose(i)
 	var b := (squelette.global_basis * os.basis * squelette.get_bone_global_rest(i).basis.inverse()).orthonormalized()
-	return Transform3D(b, squelette.global_transform * os.origin + b * Vector3(0, 0.125, -0.005))
+	return Transform3D(b, squelette.global_transform * os.origin + b * Vector3(0, 0.125, -0.005) * taille)
 
 
 ## Le matériau du modèle, avec un liseré doré de contre-jour comme sur le visuel.
@@ -95,7 +99,7 @@ static var _matiere_ombre: ShaderMaterial
 func avancer_a(vitesse: float) -> void:
 	if (anime.current_animation == SAUT and anime.is_playing()) or geste.enregistre():
 		return
-	var v := absf(vitesse)
+	var v := absf(vitesse) / taille                         # un géant fait de grands pas, une fourmi trottine
 	if v < 0.15:
 		if anime.current_animation != REPOS:
 			anime.play(REPOS, 0.3)
@@ -117,7 +121,7 @@ func sauter() -> void:
 
 ## Garde l'ombre au sol quand le personnage est `y` mètres plus haut.
 func ombre_au_sol(y: float) -> void:
-	_ombre.position.y = 0.012 - y
+	_ombre.position.y = 0.012 - y / taille
 
 
 ## À appeler quand le personnage est déplacé d'un coup : les tissus se remettent en place.

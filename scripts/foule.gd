@@ -65,6 +65,47 @@ const PHRASES := {
 		"La chambre royale est au bout de la nef, à gauche.",
 		"Une danse sur le tapis rouge ? Volontiers.",
 	],
+	"viperia": [
+		"Bienvenue dans la Forêt de Vipéria. Marchez doucement : elle écoute.",
+		"Le chaudron ne dort jamais. Trois ingrédients, pas un de plus.",
+		"À plusieurs, chacun jette le sien : on ne sait jamais ce qui en sort.",
+		"La dernière personne qui a mélangé au hasard a sauté dans la mare en coassant.",
+		"Les champignons de lune ne s'allument que pour ceux qui n'ont pas peur du noir.",
+		"Derrière les ruines, un sentier mène au mur oublié. Et derrière le mur…",
+		"D'en haut, près de la cascade, on voit fumer le chaudron.",
+		"Suivez les lucioles, elles connaissent le chemin.",
+	],
+	"psykoria": [
+		"Tu as trouvé le portail ? Alors tu es des nôtres.",
+		"Psykoria n'est sur aucune carte. C'est pour ça qu'on y est bien.",
+		"Regarde la spirale assez longtemps, et c'est elle qui te regarde.",
+		"Ici, les maisons poussent. Il suffit de les arroser.",
+		"La nuit ne finit jamais à Psykoria. Personne ne s'en plaint.",
+	],
+}
+## Ceux qui ont un nom, et ce qu'ils disent.
+const PAROLES := {
+	"Ajjumma": [
+		"Assieds-toi, j'ai fait à manger pour tout Psykoria.",
+		"T'as une petite mine, toi. Un bol, et on n'en parle plus.",
+		"Le secret du bouillon ? Surtout pas d'écaille de vipère.",
+		"Ici, personne ne repart le ventre vide. Personne.",
+		"Encore transformé en grenouille ? Essuie tes pattes avant d'entrer.",
+	],
+	"Nia": [
+		"Bienvenue à Psykoria ! Fais comme chez toi.",
+		"Les deux lanternes, là, ne s'éteignent jamais. On y veille.",
+		"Ajjumma cuisine, moi je goûte. C'est une équipe.",
+		"Le village est tout petit, mais on y rit beaucoup.",
+		"Tu restes un peu ? Il y a de la place sur le banc.",
+	],
+	"Psk": [
+		"Un psk ne se perd jamais. Il prend juste un autre chemin.",
+		"Snaky ? Bien sûr qu'on connaît. Il y a toujours un tabouret libre ici.",
+		"Tu n'as rien vu, le portail n'existe pas. On est d'accord ?",
+		"Chut. La spirale tourne.",
+		"On garde l'entrée. Enfin… surtout le banc près de l'entrée.",
+	],
 }
 const REPLIQUES := {
 	"bonjour": ["Bonsoir à vous !", "Bonjour ! Belle soirée, n'est-ce pas ?"],
@@ -82,6 +123,7 @@ var lieu: Lieu
 var joueur: Node3D                         # celui que les habitants suivent des yeux
 var habitants: Array[Habitant] = []
 var croupiers := {}                        # au casino : jeu -> celui qui tient la table
+var gardiens: Array[Habitant] = []         # à Vipéria : ceux du chaudron
 var musiciens := {}                        # au théâtre : numéro de l'instrument -> celui qui en joue
 
 var _bals: Array[Dictionary] = []          # couples d'habitants : a, b, piste, danse, temps, graine
@@ -96,10 +138,15 @@ func _ready() -> void:
 		_peupler_theatre()
 	elif lieu.id == "chateau":
 		_peupler_chateau()
+	elif lieu.id == "viperia":
+		_peupler_viperia()
+	elif lieu.id == "psykoria":
+		_peupler_psykoria()
 	else:
 		_peupler_place()
 	for h in habitants:
 		h.attention = joueur
+	_mettre_les_capes()
 
 
 # --- La Grande Place ------------------------------------------------------------------------------------------------------------
@@ -351,6 +398,74 @@ func honorer(p: Vector3) -> void:
 			h.honorer(p)
 
 
+# --- La Forêt de Vipéria ------------------------------------------------------------------------------------------------------------------
+
+const NUIT := Color("1d1430")                  # le vêtement sous les capes
+const CAPES: Array[Color] = [Color("2c1a4a"), Color("241536"), Color("3a1a44"), Color("1a2440")]
+const FIL := Color("d8a860")
+
+func _peupler_viperia() -> void:
+	# Les trois gardiens, derrière le chaudron, comme sur la seconde image.
+	for k: Array in [[-1.15, -2.40, true, 0, 26.0], [-0.12, -2.72, false, 3, 3.0], [0.86, -2.42, true, 2, -20.0]]:
+		var h := _debout(Vector3(k[0], 0, k[1]), k[2], k[3], k[4], NUIT)
+		h.rayon = 0.32
+		gardiens.append(h)
+	_en_groupe(3)
+	# Près des ruines, au belvédère, et sur un banc de la clairière.
+	_debout(_ici(Vector2(-5.55, -6.35)), false, 1, 130.0, NUIT)
+	_debout(_ici(Vector2(-4.75, -6.75)), true, 5, -52.0, NUIT)
+	_en_groupe(2)
+	_debout(_ici(Vector2(2.75, -9.75)), true, 3, -150.0, NUIT)
+	_assis(0, 0.0, false, 24)
+	_assis(3, -0.35, true, 26)
+	# Celui qui veille près du mur sait très bien ce qu'il y a derrière.
+	_debout(_ici(Vector2(-12.1, -3.35)), false, 2, -150.0, NUIT)
+
+
+# --- Psykoria -----------------------------------------------------------------------------------------------------------------------------
+
+func _peupler_psykoria() -> void:
+	for f: Dictionary in PlanPsykoria.GENS:
+		if f.has("banc"):
+			_assis(f["banc"], 0.0, f["femme"], f["graine"])
+		else:
+			_debout(_ici(f["ou"]), f["femme"], f["graine"], f["lacet"], NUIT)
+		if f.has("nom"):
+			habitants[-1].nom = f["nom"]
+
+
+## Ceux de la nuit portent la cape : à appeler une fois qu'ils sont là.
+func _mettre_les_capes() -> void:
+	if lieu.id not in ["viperia", "psykoria"]:
+		return
+	for i in habitants.size():
+		var h := habitants[i]
+		if h.vie != Habitant.Vie.DEBOUT or h.nom == "Ajjumma":
+			continue
+		if h.nom == "Psk":
+			Cape.mettre(h, Color("15121c"), Color("3fd08a"), i % 2 == 0)
+		elif h.nom == "Nia":
+			Cape.mettre(h, Color("3a1c5c"), Color("7fe6e0"), true)
+		else:
+			Cape.mettre(h, CAPES[i % CAPES.size()], FIL, h not in gardiens and i % 2 == 1)
+
+
+## Le chaudron vient de déborder : on applaudit, ou l'on se tient la tête.
+func reagir(rate: bool) -> void:
+	for h in gardiens:
+		get_tree().create_timer(randf_range(0.5, 1.3)).timeout.connect(func() -> void:
+			if is_instance_valid(h) and not danse(h):
+				h.geste.jouer("reflechir" if rate else "applaudir", randf_range(2.2, 3.4)))
+
+
+## Un conseil pour une recette que l'on n'a pas encore trouvée.
+static func indice() -> String:
+	var a_trouver: Array = range(Recettes.RECETTES.size()).filter(func(i: int) -> bool: return not Recettes.connue(i))
+	if a_trouver.is_empty():
+		return "Tu sais tout, maintenant. C'est à nous de t'appeler maître."
+	return Recettes.RECETTES[a_trouver.pick_random()]["indice"]
+
+
 # --- Placer quelqu'un ---------------------------------------------------------------------------------------------------------------
 
 func _ajouter(h: Habitant) -> Habitant:
@@ -470,14 +585,19 @@ func proche(p: Vector3, portee := 3.2) -> Habitant:
 	return gagnant
 
 
-func phrase() -> String:
+## Ce que dit quelqu'un ; ceux qui ont un nom ont leurs propres phrases.
+func phrase(h: Habitant = null) -> String:
+	if h and PAROLES.has(h.nom):
+		return (PAROLES[h.nom] as Array).pick_random()
+	if h in gardiens and randf() < 0.65:
+		return indice()
 	return (PHRASES[lieu.id] as Array).pick_random()
 
 
 ## Réponse à un message écrit par le joueur.
-func repondre_a(texte: String) -> String:
+func repondre_a(texte: String, h: Habitant = null) -> String:
 	var t := texte.to_lower()
 	for mot: String in REPLIQUES:
 		if mot in t:
 			return (REPLIQUES[mot] as Array).pick_random()
-	return phrase()
+	return phrase(h)

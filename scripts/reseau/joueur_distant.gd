@@ -22,6 +22,7 @@ var _suite: Array[Array] = []          # [heure, place, orientation, vitesse, ha
 var _nom: Label3D
 var _geste_depuis := 0.0
 var _cache := false
+var hauteur_du_nom := 2.10             # une potion de Vipéria le grandit ou le rapetisse (voir Envoutement)
 
 
 static func creer(id_: int, fiche: Dictionary) -> JoueurDistant:
@@ -110,6 +111,7 @@ func cacher() -> void:
 func _process(delta: float) -> void:
 	perso.visible = not _cache
 	_nom.visible = danse == null and not _cache
+	_nom.position.y = hauteur_du_nom
 	_cache = false
 	if not visible or danse or _suite.is_empty():
 		return

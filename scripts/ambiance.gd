@@ -103,12 +103,12 @@ static func _cloche() -> AudioStreamWAV:
 
 # --- Le casino ------------------------------------------------------------------------------------------------------------------------
 
-## Où est l'eau de ce lieu : la fontaine, les jets du lac, la cascade du casino, le jardin d'hiver du château.
+## Où est l'eau de ce lieu : la fontaine, les jets du lac, la cascade du casino, le jardin d'hiver du château, les chutes de Vipéria.
 func placer(lieu: Lieu) -> void:
 	valse = lieu.id != "theatre"
 	_eau_ici.position = {"casino": Vector3(PlanCasino.CASCADE.x, 1.2, PlanCasino.CASCADE.y), "theatre": Vector3(PlanTheatre.CASCADES[0][0], 1.0, PlanTheatre.CASCADES[0][1]),
-		"chateau": Vector3(PlanChateau.FONTAINE.x, 1.0, PlanChateau.FONTAINE.y)}.get(lieu.id, Vector3(0, 1.8, 0))
-	_eau_ici.volume_db = {"casino": -16.0, "theatre": -13.0, "chateau": -14.0}.get(lieu.id, -9.0)
+		"chateau": Vector3(PlanChateau.FONTAINE.x, 1.0, PlanChateau.FONTAINE.y), "viperia": Vector3(7.2, 1.2, -12.0), "psykoria": PlanPsykoria.SOURCE}.get(lieu.id, Vector3(0, 1.8, 0))
+	_eau_ici.volume_db = {"casino": -16.0, "theatre": -13.0, "chateau": -14.0, "viperia": -8.0, "psykoria": -20.0}.get(lieu.id, -9.0)
 
 
 ## Un bruit de jeu : jeton, carte, tic, de, rouleau, levier, bille ou gain.
@@ -124,6 +124,12 @@ func bruit(nom: String, volume := 0.0) -> void:
 			_jouer(accord[1], 3.0 + volume)
 			await get_tree().create_timer(accord[2]).timeout
 		return
+	if nom == "pouf" or nom == "rate":                      # la potion déborde
+		_un_bruit("souffle", volume + 3.0)
+		for n: int in ([12, 18, 24, 30, 36] if nom == "pouf" else [9, 8, 7, 1]):
+			_jouer(n, volume + 1.0)
+			await get_tree().create_timer(0.07 if nom == "pouf" else 0.20).timeout
+		return
 	if nom == "bille":                                      # elle roule sur le bord, ralentit, puis on n'entend plus que ses rebonds
 		_bille.stop()
 		_bille.pitch_scale = 1.35
@@ -134,6 +140,10 @@ func bruit(nom: String, volume := 0.0) -> void:
 		t.tween_property(_bille, "volume_db", -34.0 + volume, 5.2).set_ease(Tween.EASE_IN)
 		t.chain().tween_callback(_bille.stop)
 		return
+	_un_bruit(nom, volume)
+
+
+func _un_bruit(nom: String, volume: float) -> void:
 	var p := _effets.get_stream_playback() as AudioStreamPlaybackPolyphonic
 	if p and _bruits.has(nom):
 		p.play_stream(_bruits[nom], 0.0, volume, randf_range(0.94, 1.06))
@@ -154,6 +164,9 @@ func _faire_bruits() -> void:
 	_bruits["de"] = _choc(0.09, [430.0, 910.0], 62.0, 0.25, 0.80, 0.05)
 	_bruits["rouleau"] = _choc(0.14, [150.0, 320.0], 34.0, 0.12, 0.95, 0.0)
 	_bruits["levier"] = _choc(0.24, [210.0, 540.0], 24.0, 0.35, 0.70, 0.11)
+	_bruits["plouf"] = _choc(0.34, [150.0, 92.0], 13.0, 0.50, 0.85, 0.10)
+	_bruits["glou"] = _bulle()
+	_bruits["souffle"] = _souffle()
 	_bille = AudioStreamPlayer.new()
 	_bille.stream = _roulement()
 	add_child(_bille)
@@ -175,6 +188,37 @@ static func _choc(duree: float, notes: Array, vite: float, souffle: float, force
 			s += sin(TAU * f * u) * (1.0 - souffle) / notes.size()
 		s *= exp(-u * vite) * minf(u * 1500.0 + 0.1, 1.0) * force * minf((duree - t) * 200.0, 1.0)
 		o.encode_s16(i * 2, int(clampf(s, -1.0, 1.0) * 26000.0))
+	return _son(o)
+
+
+## Une bulle qui crève : une note qui monte, très courte.
+static func _bulle() -> AudioStreamWAV:
+	var n := int(CADENCE * 0.13)
+	var o := PackedByteArray()
+	o.resize(n * 2)
+	var a := 0.0
+	for i in n:
+		var t := float(i) / n
+		a += TAU * lerpf(210.0, 620.0, t * t) / CADENCE
+		o.encode_s16(i * 2, int(sin(a) * sin(PI * minf(t * 1.6, 1.0)) * (1.0 - t) * 21000.0))
+	return _son(o)
+
+
+## « Pouf » : un grand souffle sourd, qui s'éclaircit en s'éteignant.
+static func _souffle() -> AudioStreamWAV:
+	var alea := RandomNumberGenerator.new()
+	alea.seed = 9
+	var n := int(CADENCE * 0.8)
+	var o := PackedByteArray()
+	o.resize(n * 2)
+	var a := 0.0
+	var b := 0.0
+	for i in n:
+		var t := float(i) / n
+		a += (alea.randf_range(-1.0, 1.0) - a) * lerpf(0.10, 0.42, t)
+		b += (a - b) * 0.35
+		var s := b * 3.0 * exp(-t * 5.0) + sin(TAU * 62.0 * t * 0.8 * (1.0 - 0.4 * t)) * exp(-t * 9.0) * 0.8
+		o.encode_s16(i * 2, int(clampf(s * minf(t * 60.0, 1.0) * (1.0 - t), -1.0, 1.0) * 25000.0))
 	return _son(o)
 
 

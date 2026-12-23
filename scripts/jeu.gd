@@ -1,10 +1,10 @@
 class_name Jeu
 extends Node3D
-## Chef d'orchestre : charge un lieu (la Grande Place, le Lac au papillon, le Casino LIFE, le Théâtre des Ailes) et ses
+## Chef d'orchestre : charge un lieu (la Grande Place, le Lac au papillon, le Casino LIFE, la Forêt de Vipéria…) et ses
 ## habitants, ouvre le choix du personnage, puis relie le joueur, ses amis du salon, les danses et l'interface. Le profil (personnage, nom, pièces, réglages) est
 ## gardé dans user://profil.cfg.
 ##
-## Options de test : -- --direct (sans l'écran de choix), --lieu lac, casino, theatre ou chateau, --perso niham, --pseudo Nom, --neuf (n'utilise ni
+## Options de test : -- --direct (sans l'écran de choix), --lieu lac, casino, theatre, chateau, viperia ou psykoria, --perso niham, --pseudo Nom, --neuf (n'utilise ni
 ## n'écrit le profil), --relais adresse.
 
 signal pret
@@ -39,6 +39,10 @@ var pieces := 2500
 var attrapes := 0
 
 var cour: AuChateau                        # le joueur au château ; null ailleurs
+
+var marmite: Marmite                       # le chaudron de Vipéria et les sorts en cours, même quand on n'y est pas
+var chaudron: AuChaudron                   # le joueur dans la forêt ; null ailleurs
+var village: AuVillage                     # le joueur à Psykoria ; null ailleurs
 
 var film_vu := false                       # le film d'ouverture : joué tout seul la première fois
 var _film: Ouverture
@@ -87,6 +91,12 @@ func _ready() -> void:
 	concert.name = "Concert"
 	concert.reseau = reseau
 	add_child(concert)
+	marmite = Marmite.new()
+	marmite.name = "Marmite"
+	marmite.reseau = reseau
+	marmite.ma_place = func() -> Vector3: return Vector3.INF if joueur == null or accueil or _voyage else joueur.position
+	add_child(marmite)
+	marmite.sort.connect(_ensorceler)
 	joueur = Joueur.new()
 	joueur.autres = amis
 	add_child(joueur)
@@ -139,7 +149,8 @@ func _souffler() -> void:
 
 
 func _s_illumine(ou: String) -> String:
-	return {"place": "La Grande Place s'illumine…", "lac": "Le Lac au papillon s'illumine…", "casino": "Le Casino LIFE allume ses lustres…", "theatre": "Le Théâtre des Ailes déploie ses vitraux…", "chateau": "Le Château LIFE ouvre ses portes…"}[ou]
+	return {"place": "La Grande Place s'illumine…", "lac": "Le Lac au papillon s'illumine…", "casino": "Le Casino LIFE allume ses lustres…", "theatre": "Le Théâtre des Ailes déploie ses vitraux…", "chateau": "Le Château LIFE ouvre ses portes…",
+		"viperia": "La forêt de Vipéria s'éveille…", "psykoria": "Psykoria ouvre les yeux…"}[ou]
 
 
 func _montrer_voile(texte: String) -> void:
@@ -197,6 +208,12 @@ func _batir(ou: String) -> void:
 	elif ou == "chateau":
 		cour = AuChateau.creer(self)
 		add_child(cour)
+	elif ou == "viperia":
+		chaudron = AuChaudron.creer(self)
+		add_child(chaudron)
+	elif ou == "psykoria":
+		village = AuVillage.creer(self)
+		add_child(village)
 
 
 func _quitter_lieu() -> void:
@@ -212,6 +229,14 @@ func _quitter_lieu() -> void:
 		cour.partir()
 		cour.free()
 		cour = null
+	if chaudron:
+		chaudron.partir()
+		chaudron.free()
+		chaudron = null
+	if village:
+		village.partir()
+		village.free()
+		village = null
 	for d: Duo in _duos.values():
 		d.arreter(0.0)
 	_duos.clear()
@@ -281,6 +306,7 @@ func _lire() -> void:
 	attrapes = maxi(int(f.get_value("joueur", "papillons", 0)), 0)
 	qualite = clampi(int(f.get_value("reglages", "qualite", 0)), 0, QUALITES.size() - 1)
 	son = bool(f.get_value("reglages", "son", true))
+	Recettes.grimoire = clampi(int(f.get_value("joueur", "grimoire", 0)), 0, (1 << Recettes.RECETTES.size()) - 1)
 	film_vu = bool(f.get_value("reglages", "film_vu", false))
 
 
@@ -292,6 +318,7 @@ func _garder() -> void:
 	f.set_value("joueur", "pseudo", pseudo)
 	f.set_value("joueur", "pieces", clampi(pieces + croupier.du(), 0, 999999))     # ce qui est sur les tables est encore à lui
 	f.set_value("joueur", "papillons", attrapes)
+	f.set_value("joueur", "grimoire", Recettes.grimoire)
 	f.set_value("reglages", "qualite", qualite)
 	f.set_value("reglages", "son", son)
 	f.set_value("reglages", "film_vu", film_vu)
@@ -317,11 +344,15 @@ func disponible() -> int:
 	return pieces - croupier.en_vol
 
 
-## Ce qu'on peut faire ici : les tables du casino, la scène du théâtre, ou rien (null).
+## Ce qu'on peut faire ici : les tables du casino, la scène du théâtre, le trône, le chaudron, la cantine d'Ajjumma, ou rien (null).
 func sur_place() -> Node:
 	if casino:
 		return casino
-	return scene if scene else cour
+	if scene:
+		return scene
+	if cour:
+		return cour
+	return chaudron if chaudron else village
 
 
 ## Installé à une table, devant une machine ou à un instrument.
@@ -402,7 +433,9 @@ func _construire_interface() -> void:
 	interface.signaler("Le Lac au papillon : par l'arche fleurie ou le bouton Promenades.")
 	interface.signaler("Le Casino LIFE : entrée illuminée sur la Grande Place, ou bouton Promenades. Six tables où jouer à plusieurs, et des machines à sous.")
 	interface.signaler("Le Théâtre des Ailes : montez sur scène, prenez un instrument et jouez ensemble. Portail aux ailes d'or sur la Grande Place, ou bouton Promenades.")
-	interface.signaler("Nouveau : le Château LIFE ! Passez le pont de marbre, au pied du palais, et poussez la visite jusqu'au trône : s'y asseoir, c'est porter la couronne.")
+	interface.signaler("Le Château LIFE : passez le pont de marbre, au pied du palais, et poussez la visite jusqu'au trône : s'y asseoir, c'est porter la couronne.")
+	interface.signaler("Nouveau : la Forêt de Vipéria ! Au bord du Lac au papillon, passez sous l'arche au croissant de lune, ou bouton Promenades. On y mélange des potions à plusieurs, et leurs effets sont… surprenants.")
+	interface.signaler("On dit qu'un passage est caché dans la forêt, contre un vieux mur. Il mènerait à un village dont personne ne donne le chemin.")
 	interface.geste_choisi.connect(func(nom: String, duree: float) -> void: _faire(nom, duree))
 	interface.interaction.connect(_interagir)
 	interface.promenade.connect(_partir_en_promenade)
@@ -553,7 +586,7 @@ func _parler(texte: String) -> void:
 	if h:
 		await get_tree().create_timer(1.1).timeout
 		if is_instance_valid(h):
-			_faire_dire(h, foule.repondre_a(texte))
+			_faire_dire(h, foule.repondre_a(texte, h))
 
 
 func _faire_dire(h: Habitant, texte: String, avec := "saluer") -> void:
@@ -591,6 +624,14 @@ func _interagir(quoi: String) -> void:
 		if cour:
 			cour.jouer(true)
 		return
+	if quoi == "chaudron":
+		if chaudron:
+			chaudron.jouer(true)
+		return
+	if quoi == "bol":
+		if village:
+			village.jouer(true)
+		return
 	if quoi.begins_with("instrument "):
 		if scene:
 			scene.aller_a(int(quoi.get_slice(" ", 1)))
@@ -621,7 +662,7 @@ func _interagir(quoi: String) -> void:
 				_faire_dire(h, "Bonsoir, %s !" % pseudo)
 		"discuter":
 			_faire("parler", 2.6)
-			_faire_dire(h, foule.phrase(), "parler")
+			_faire_dire(h, foule.phrase(h), "parler")
 		"danser":
 			_inviter_habitant(h)
 
@@ -841,6 +882,20 @@ func _mon_etat() -> PackedFloat32Array:
 	return PackedFloat32Array([p.x, p.y, p.z, joueur.perso.rotation.y, joueur.vitesse_vue, joueur.hauteur(), fait])
 
 
+## Une potion de Vipéria agit sur quelqu'un : nous, ou un ami.
+func _ensorceler(id: int, effet: int, duree: float) -> void:
+	var qui: Node3D = joueur if id == reseau.moi() else amis.get(id)
+	if qui and duree <= 0.0:                               # le sort est levé
+		var fini := qui.get_node_or_null("Envoutement") as Envoutement
+		if fini:
+			fini.reste = minf(fini.reste, Envoutement.PASSAGE)
+	elif qui:
+		var e := Envoutement.sur(qui)
+		if not e.danse_forcee.is_connected(reseau.faire):
+			e.danse_forcee.connect(reseau.faire)
+		e.commencer(Recettes.fiche(effet)["effet"], duree)
+
+
 func _ami_arrive(id: int) -> void:
 	var a := JoueurDistant.creer(id, reseau.joueurs[id])
 	amis[id] = a
@@ -890,6 +945,12 @@ func _vers_ami(quoi: String, id: int) -> void:
 		return
 	if sur_place():
 		sur_place().quitter()
+	if a.lieu_id != lieu.id and Lieu.LIEUX[a.lieu_id].has("cache"):         # on n'y va que par son portail
+		if lieu.id != Lieu.LIEUX[a.lieu_id]["cache"]:
+			await voyager(Lieu.LIEUX[a.lieu_id]["cache"], false)
+			joueur.replacer(a.lieu_id)
+		interface.annoncer("%s est %s : cherchez le portail, contre le vieux mur." % [a.pseudo, Lieu.LIEUX[a.lieu_id]["dans"]])
+		return
 	if a.lieu_id != lieu.id:
 		await voyager(a.lieu_id, false)
 		await get_tree().create_timer(0.5).timeout          # le temps de savoir où il est

@@ -1,6 +1,6 @@
 class_name Lieu
 extends Node3D
-## Un endroit du monde où l'on marche (la Grande Place, le Lac au papillon, le Casino LIFE, le Théâtre des Ailes, le Château LIFE). Le joueur, la foule, la danse et la carte
+## Un endroit du monde où l'on marche (la Grande Place, le Lac au papillon, le Casino LIFE, le Théâtre des Ailes, le Château LIFE, la Forêt de Vipéria, Psykoria). Le joueur, la foule, la danse et la carte
 ## lui demandent où est le sol, ce qui arrête les pas, où sont les bancs et par où passer. Un seul lieu est dans la
 ## scène à la fois : Jeu retire l'autre.
 ##
@@ -9,14 +9,25 @@ extends Node3D
 ## 0 : tout ; 1 et 2 : de moins en moins de détails, pour les machines qui peinent (voir Jeu).
 static var allege := 0
 
-## Les lieux du jeu et comment on en parle : son nom, « part … », « il est … », « Aller … ».
+## Les lieux du jeu et comment on en parle : son nom, « part … », « il est … », « Aller … ». « cache » : on n'y entre que par
+## un portail de ce lieu-là ; il n'est pas dans la liste des promenades.
 const LIEUX := {
 	"place": {"nom": "Grande Place", "vers": "vers la Grande Place", "dans": "sur la place", "aller": "Aller à la Grande Place"},
 	"lac": {"nom": "Lac au papillon", "vers": "vers le Lac au papillon", "dans": "au lac", "aller": "Aller au Lac au papillon"},
 	"casino": {"nom": "Casino LIFE", "vers": "vers le Casino LIFE", "dans": "au casino", "aller": "Aller au Casino LIFE"},
 	"theatre": {"nom": "Théâtre des Ailes", "vers": "vers le Théâtre des Ailes", "dans": "au théâtre", "aller": "Aller au Théâtre des Ailes"},
 	"chateau": {"nom": "Château LIFE", "vers": "vers le Château LIFE", "dans": "au château", "aller": "Aller au Château LIFE"},
+	"viperia": {"nom": "Forêt de Vipéria", "vers": "vers la Forêt de Vipéria", "dans": "dans la forêt", "aller": "Aller à la Forêt de Vipéria"},
+	"psykoria": {"nom": "Psykoria", "vers": "vers Psykoria", "dans": "à Psykoria", "aller": "", "cache": "viperia"},
 }
+
+## L'air de certains lieux (les autres ont celui du couchant, écrit dans shaders/commun.gdshaderinc) : couleur du voile, puis
+## où il commence (m), à quelle vitesse il épaissit, et le contraste.
+const AIRS := {
+	"viperia": {"air": Vector3(0.185, 0.178, 0.345), "air_loin": Vector3(5.0, 0.062, 0.34)},
+	"psykoria": {"air": Vector3(0.150, 0.055, 0.260), "air_loin": Vector3(10.0, 0.028, 0.60)},
+}
+static var air := {}
 
 const COUCHE_DECOR := 1        # vu par la caméra et par le reflet
 const COUCHE_SANS_REFLET := 2  # sol, eau, petites choses
@@ -49,6 +60,8 @@ var passages := {}
 var promenades := {}
 ## Jusqu'à quelle distance le sol reflète les gens.
 var reflet_des_gens := 12.0
+## Hauteur de l'eau (ou du sol) où l'on voit le reflet.
+var niveau_eau := 0.0
 ## Plus de 1 : les gens bougent moins souvent de loin (ici, ils sont nombreux à être proches).
 var economie := 1.0
 
@@ -61,11 +74,14 @@ var _bruit: Texture2D
 
 
 static func creer(ou: String) -> Lieu:
+	air = AIRS.get(ou, {})
 	match ou:
 		"lac": return Lac.new()
 		"theatre": return Theatre.new()
 		"casino": return Casino.new()
 		"chateau": return Chateau.new()
+		"viperia": return Viperia.new()
+		"psykoria": return Psykoria.new()
 	return Place.new()
 
 
@@ -168,6 +184,8 @@ func degage(q: Vector2, rayon: float) -> bool:
 static func _shader(nom: String, reglages: Dictionary) -> ShaderMaterial:
 	var m := ShaderMaterial.new()
 	m.shader = load("res://shaders/%s.gdshader" % nom)
+	for r: String in air:
+		m.set_shader_parameter(r, air[r])
 	for r: String in reglages:
 		m.set_shader_parameter(r, reglages[r])
 	return m
@@ -313,7 +331,7 @@ func _process(_d: float) -> void:
 		return
 	var t := c.global_transform
 	var avant := -t.basis.z
-	var dessous := Vector3(t.origin.x, -maxf(t.origin.y, 0.05), t.origin.z)
+	var dessous := Vector3(t.origin.x, minf(2.0 * niveau_eau - t.origin.y, -0.05), t.origin.z)
 	_camera_reflet.look_at_from_position(dessous, dessous + Vector3(avant.x, -avant.y, avant.z), Vector3.UP)
 	_camera_reflet.fov = c.fov
 	_camera_reflet.near = c.near

@@ -5,6 +5,8 @@ extends SceneTree
 ##   outils\tester.ps1 -Script res://outils/batir.gd -Suite "casino [bar salle …]"          # le Casino LIFE
 ##   outils\tester.ps1 -Script res://outils/batir.gd -Suite "theatre [scene jardin …]"    # le Théâtre des Ailes
 ##   outils\tester.ps1 -Script res://outils/batir.gd -Suite "chateau [trone_murs sol …]"  # le Château LIFE
+##   outils\tester.ps1 -Script res://outils/batir.gd -Suite "viperia [chaudron sol …]"  # la Forêt de Vipéria
+##   outils\tester.ps1 -Script res://outils/batir.gd -Suite "psykoria [maisons sol …]"  # Psykoria
 ##   (ses instruments sont des sections à part, enregistrées dans instruments/ : « theatre i_piano i_objet_violon … »)
 ## À relancer après un changement dans un plan, fabrique.gd ou un des chantiers. Avec des noms de sections, seules
 ## celles-ci sont recalculées (essais rapides) ; sans rien, tout est refait.
@@ -22,7 +24,7 @@ func _batir() -> void:
 	var t := Time.get_ticks_msec()
 	var choix := Array(OS.get_cmdline_user_args())
 	var place := true
-	for ou: String in ["lac", "casino", "theatre", "chateau"]:
+	for ou: String in ["lac", "casino", "theatre", "chateau", "viperia", "psykoria"]:
 		if choix.has(ou):
 			choix.erase(ou)
 			dossier = "res://decor_%s/" % ou
@@ -46,6 +48,10 @@ func _batir() -> void:
 		reperes = luthier.poses
 	elif dossier == "res://decor_chateau/":
 		ChantierChateau.new().batir(f)
+	elif dossier == "res://decor_viperia/":
+		ChantierViperia.new().batir(f)
+	elif dossier == "res://decor_psykoria/":
+		ChantierPsykoria.new().batir(f)
 	elif not place:
 		ChantierLac.new().batir(f)
 	else:

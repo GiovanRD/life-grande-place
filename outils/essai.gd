@@ -16,6 +16,9 @@ extends SceneTree
 ##   … palais : entrer au château à pied, par le pont, et en ressortir
 ##   avec --lieu chateau en plus : chateau (le lieu, la carte, les chemins), chateau2 (les pièces, leurs habitants, les
 ##   sièges), trone (la couronne et la cour), trone2 (le même sacre, vu par deux joueurs)
+##   … passages : du lac à la forêt à pied, puis le portail caché, Psykoria, et retour
+##   avec --lieu viperia en plus : viperia (le lieu, la carte, les chemins), chaudron (mélanger, le grimoire), sorts (tous les
+##   effets, un par un), chaudron2 (la même potion, à deux) ; avec --lieu psykoria : psykoria (le village, la cantine)
 
 var _jeu: Jeu
 var _dossier := ""
@@ -58,6 +61,12 @@ func _t() -> void:
 		"trone2": await _trone_a_deux()
 		"concert": await _concert()
 		"concert2": await _concert_a_deux()
+		"viperia": await _viperia()
+		"chaudron": await _chaudron()
+		"sorts": await _sorts()
+		"chaudron2": await _chaudron_a_deux()
+		"psykoria": await _psykoria()
+		"passages": await _passages()
 	print("---- ", _n, " vérifications, ", _fautes, " défaut(s)")
 	quit(0 if _fautes == 0 else 1)
 
@@ -1031,7 +1040,7 @@ func _concert() -> void:
 	_verifier(await _prendre(_jeu, Instruments.PIANO), "on s'installe au piano")
 	_verifier(c.mon_instrument() == Instruments.PIANO and c.etat["mode"] == Concert.IMPROVISATION, "le piano est à nous, l'improvisation commence")
 	_verifier(await _jusqua(func() -> bool: return h.chez_lui(), 6.0), "le pianiste s'écarte")
-	_verifier(j.position.distance_to(t.origin) < 0.12 and j.perso.geste.mene(), "le joueur est au clavier (%.2f m)" % j.position.distance_to(t.origin))
+	_verifier(await _jusqua(func() -> bool: return j.position.distance_to(t.origin) < 0.12, 2.0) and j.perso.geste.mene(), "le joueur est au clavier (%.2f m)" % j.position.distance_to(t.origin))
 	var e: EcranConcert = _jeu.scene.ecran
 	await _attendre(1.0)
 	await _photo("concert_impro")
@@ -1415,3 +1424,316 @@ func _trone_a_deux() -> void:
 	_verifier(not a.joueur.en_route() and not a.joueur.assis, "le trône est pris : il ne peut pas s'y asseoir")
 	b.reseau.quitter()
 	_verifier(await _jusqua(func() -> bool: return a.amis.is_empty() and a.cour.qui == AuChateau.PERSONNE, 8.0), "elle s'en va, le trône est libre")
+
+
+# --- La Forêt de Vipéria, le chaudron, Psykoria -----------------------------------------------------------------------------------------
+
+## Va partout où les promenades mènent, et vérifie que l'on reste sur les chemins.
+func _faire_le_tour(limite: float) -> void:
+	var j := _jeu.joueur
+	for nom: String in _jeu.lieu.promenades:
+		var chemin := PackedVector3Array(_jeu.lieu.promenades[nom])
+		var but := chemin[chemin.size() - 1]
+		var de := _jeu.lieu.depart
+		var pas := 0.0
+		var complet := PackedVector3Array()
+		for etape in chemin:
+			complet.append_array(_jeu.lieu.itineraire(de, etape))
+			de = etape
+		var avant := _jeu.lieu.depart
+		var pires := 0.0
+		for q in complet:
+			pas += avant.distance_to(q)
+			for k in 5:
+				var m := avant.lerp(q, k / 4.0)
+				pires = maxf(pires, _jeu.lieu.borner(Vector2(m.x, m.z), 0.0).distance_to(Vector2(m.x, m.z)))
+			avant = q
+		_verifier(Vector2(avant.x, avant.z).distance_to(Vector2(but.x, but.z)) < 1.6 and pires < 0.7, "chemin vers « %s » : %.0f m, au pire à %.2f m du sentier" % [nom, pas, pires])
+	var premier: String = _jeu.lieu.promenades.keys()[-1]
+	j.promener(PackedVector3Array(_jeu.lieu.promenades[premier]), "")
+	var ecart := await _pire_ecart(2.0)
+	_verifier(ecart < deg_to_rad(66.0), "toujours de dos en chemin (%d°)" % rad_to_deg(ecart))
+	_verifier(await _jusqua(func() -> bool: return not j.en_promenade(), limite), "on arrive à « %s »" % premier)
+
+
+func _viperia() -> void:
+	await _lancer(true)
+	var j := _jeu.joueur
+	j._raccord = 1.0
+	await _attendre(1.2)
+	await _photo("viperia_arrivee")
+	await _poids("à l'arrivée")
+	_verifier(j.ecart_de_dos() < 0.1, "de dos, face au chaudron")
+	_verifier(_jeu.foule.gardiens.size() == 3 and _jeu.foule.gardiens.all(func(h: Habitant) -> bool: return h.modele.has_node("Cape")), "les trois gardiens portent leur cape")
+	_jeu.interface._ouvrir_carte()
+	await _images(9)
+	await _photo("viperia_carte")
+	_jeu.interface.fermer()
+	await _images(3)
+	_jeu.interface._ouvrir_interactions()
+	await _images(9)
+	await _photo("viperia_menu")
+	_jeu.interface.fermer()
+	await _faire_le_tour(40.0)
+	await _attendre(0.5)
+	await _photo("viperia_promenade")
+	var banc := _jeu.lieu.bancs[0]
+	j.position = Vector3(banc.x, banc.w, banc.y) + Basis(Vector3.UP, deg_to_rad(banc.z)) * Vector3(0, 0, 0.8)
+	await _images(4)
+	_verifier(j.s_asseoir(), "il y a un banc tout près")
+	_verifier(await _jusqua(func() -> bool: return j.assis, 6.0), "on s'y assoit")
+	await _attendre(1.4)
+	await _photo("viperia_banc")
+	j.se_lever()
+	var a_voir := PlanViperia.PORTAIL + Vector2(sin(deg_to_rad(PlanViperia.PORTAIL_LACET)), cos(deg_to_rad(PlanViperia.PORTAIL_LACET))) * 3.6
+	j.position = Vector3(a_voir.x, _jeu.lieu.sol(a_voir), a_voir.y)
+	j.lacet = deg_to_rad(PlanViperia.PORTAIL_LACET)
+	j.perso.rotation.y = j.lacet + PI
+	await _attendre(1.2)
+	await _photo("viperia_portail")
+
+
+func _chaudron() -> void:
+	await _lancer(true)
+	Recettes.grimoire = 0
+	var j := _jeu.joueur
+	j._raccord = 1.0
+	j.position = Vector3(-0.42, 0.0, 3.1)
+	j.lacet = 0.0
+	await _attendre(0.6)
+	_verifier(_jeu.interface._texte_propose.begins_with("Rejoindre le chaudron"), "près du chaudron, on propose de le rejoindre")
+	_jeu.sur_place().jouer()
+	_verifier(await _jusqua(func() -> bool: return _jeu.chaudron.installe, 8.0), "on prend place autour")
+	var e: EcranChaudron = _jeu.chaudron.ecran
+	await _attendre(1.2)
+	_verifier(j.ecart_de_dos() < 1.0, "vu de dos (%d°)" % rad_to_deg(j.ecart_de_dos()))
+	await _photo("chaudron_ecran")
+	await _poids("au chaudron")
+	e._montrer_aide()
+	await _images(5)
+	await _photo("chaudron_regles")
+	e._montrer_aide()
+	e._ouvrir_grimoire()
+	await _images(5)
+	await _photo("chaudron_grimoire")
+	e._ouvrir_grimoire()
+	await _touche(KEY_4)
+	_verifier(_jeu.marmite.etat["dans"] == [3], "la touche 4 jette de la bave de crapaud")
+	await _attendre(0.45)
+	await _photo("chaudron_jet")
+	_jeu.marmite.demander("vider")
+	_verifier(_jeu.marmite.etat["dans"].is_empty(), "on peut vider le chaudron")
+	var pieces := _jeu.pieces
+	for i: int in [7, 0, 6]:
+		e._jeter(i)
+		await _attendre(0.5)
+	_verifier(_jeu.marmite.bout(), "au troisième ingrédient, ça bout")
+	_jeu.marmite.demander("verser", [1])
+	_verifier(_jeu.marmite.etat["dans"].size() == 3, "on ne peut plus rien ajouter")
+	await _attendre(1.2)
+	await _photo("chaudron_bout")
+	_verifier(await _jusqua(func() -> bool: return not _jeu.marmite.sort_de(_jeu.reseau.moi()).is_empty(), 5.0), "pouf !")
+	await _attendre(0.35)
+	await _photo("chaudron_pouf")
+	_verifier(Recettes.connue(0) and _jeu.pieces == pieces + 100, "la potion de géant est notée dans le grimoire, + 100 pièces")
+	await _attendre(1.3)
+	_verifier(j.perso.taille > 2.2, "on est devenu géant (%.2f)" % j.perso.taille)
+	await _photo("chaudron_geant")
+	_jeu.sur_place().jouer(true)
+	_verifier(await _jusqua(func() -> bool: return _jeu.chaudron.installe, 8.0), "un géant peut y revenir")
+	await _attendre(1.0)
+	await _photo("chaudron_geant_ecran")
+	_jeu.chaudron.quitter()
+	await _attendre(0.4)
+	_jeu.interface.manche.valeur = Vector2(0, -1)
+	var la := j.position
+	await _attendre(1.0)
+	_jeu.interface.manche.valeur = Vector2.ZERO
+	_verifier(j.position.distance_to(la) > 0.4, "et repartir (%.2f m)" % j.position.distance_to(la))
+	var rien := []
+	for a in 8:
+		for b in range(a, 8):
+			for c in range(b, 8):
+				if Recettes.melanger([a, b, c])["effet"] == Recettes.RECETTES.size():
+					rien.append([a, b, c])
+	var bonnes := 0
+	for f in Recettes.RECETTES:
+		if Recettes.melanger([f["avec"][2], f["avec"][0], f["avec"][1]])["effet"] == Recettes.RECETTES.find(f):
+			bonnes += 1
+	_verifier(bonnes == 12, "les douze recettes marchent dans tous les sens")
+	print("  mélanges ratés : ", rien.size(), " sur 120")
+	_verifier(rien.size() > 4 and rien.size() < 60, "la plupart des mélanges font quelque chose")
+
+
+## Tous les effets, un par un, sans attendre le chaudron.
+func _sorts() -> void:
+	await _lancer(true)
+	var j := _jeu.joueur
+	j._raccord = 1.0
+	j.position = Vector3(-0.75, 0.05, 8.3)
+	var m := _jeu.marmite
+	for i in Recettes.RECETTES.size() + 1:
+		var quoi: String = Recettes.fiche(i)["effet"]
+		m._ensorceler(1, i, _jeu.reseau.heure() + 25.0)
+		_jeu.interface.manche.valeur = Vector2(0.25 if quoi != "danse" else 0.0, 0.8 if quoi not in ["danse", "champignon"] else 0.0)
+		await _attendre(1.35)
+		if quoi in ["papillon", "lune"]:
+			j.sauter()
+			await _attendre(0.7)
+		await _photo("sort_%02d" % i)
+		_jeu.interface.manche.valeur = Vector2.ZERO
+		var ecart := j.ecart_de_dos()
+		_verifier(ecart < deg_to_rad(75.0) or quoi == "danse", "%s : de dos (%d°)" % [quoi, rad_to_deg(ecart)])
+		if quoi == "papillon":
+			_verifier(j.hauteur() > 0.8, "un papillon vole (%.1f m)" % j.hauteur())
+		j.position = Vector3(-0.75, 0.05, 8.3)
+		j.lacet = 0.0
+	m._ensorceler(1, 0, _jeu.reseau.heure() + 1.0)
+	await _attendre(2.4)
+	_verifier(j.perso.taille == 1.0 and j.grandeur == 1.0 and not j.has_node("Envoutement"), "le sort fini, on redevient soi-même")
+	_verifier((j.perso.get_child(0) as Node3D).visible, "et l'on se voit")
+	await _photo("sort_fini")
+
+
+func _psykoria() -> void:
+	await _lancer(true)
+	var j := _jeu.joueur
+	j._raccord = 1.0
+	await _attendre(1.2)
+	await _photo("psykoria_arrivee")
+	await _poids("à l'arrivée")
+	_verifier(j.ecart_de_dos() < 0.1, "de dos, face au village")
+	var noms := _jeu.foule.habitants.map(func(h: Habitant) -> String: return h.nom)
+	_verifier("Ajjumma" in noms and "Nia" in noms and noms.count("Psk") == 2, "ceux du village sont là : %s" % [noms])
+	_jeu.interface._ouvrir_carte()
+	await _images(9)
+	await _photo("psykoria_carte")
+	_jeu.interface.fermer()
+	await _images(3)
+	var liste: Array = _jeu.interface.get("_promenades") if "_promenades" in _jeu.interface else []
+	print("  promenades : ", liste)
+	await _faire_le_tour(40.0)
+	await _attendre(1.0)
+	await _photo("psykoria_arbres")
+	# Chez Ajjumma : le bouillon qui lève les sorts.
+	var c := PlanPsykoria._de_la_cantine(Vector2(0.3, 1.6))
+	j.position = Vector3(c.x, 0.05, c.y)
+	j.lacet = deg_to_rad(PlanPsykoria.CANTINE_LACET)
+	j.perso.rotation.y = j.lacet + PI
+	_jeu.marmite._ensorceler(1, 2, _jeu.reseau.heure() + 25.0)
+	await _attendre(1.3)
+	_verifier(_jeu.interface._texte_propose.begins_with("Prendre un bol"), "devant la cantine, on propose un bol")
+	await _photo("psykoria_cantine")
+	_jeu.sur_place().jouer()
+	await _attendre(0.6)
+	await _photo("psykoria_bol")
+	_verifier(await _jusqua(func() -> bool: return not j.has_node("Envoutement"), 3.0), "le bouillon lève le sort")
+	for i in range(PlanPsykoria.BANCS.size(), _jeu.lieu.bancs.size()):
+		if i == PlanPsykoria.BANCS.size() + 1:
+			_verifier(j.s_asseoir(), "il y a un tabouret libre")
+			_verifier(await _jusqua(func() -> bool: return j.assis, 6.0), "on s'y assoit")
+			await _attendre(1.4)
+			await _photo("psykoria_tabouret")
+			j.se_lever()
+	await _attendre(0.6)
+	for qui: String in ["Nia", "Psk"]:
+		for h in _jeu.foule.habitants:
+			if h.nom == qui:
+				j.position = h.position + Basis(Vector3.UP, h.rotation.y) * Vector3(0.5, 0, 1.5)
+				j.lacet = h.rotation.y
+				j.perso.rotation.y = j.lacet + PI
+				await _attendre(0.8)
+				_jeu._faire_dire(h, _jeu.foule.phrase(h))
+				await _attendre(1.0)
+				await _photo("psykoria_" + qui.to_lower())
+				break
+
+
+## Du lac à la forêt, de la forêt au village caché, et retour : toujours à pied.
+func _passages() -> void:
+	await _lancer(true)
+	var j := _jeu.joueur
+	for etape: Array in [["lac", "viperia"], ["viperia", "psykoria"], ["psykoria", "viperia"], ["viperia", "lac"]]:
+		if _jeu.lieu.id != etape[0]:
+			_verifier(false, "on est bien dans « %s »" % etape[0])
+			return
+		j._raccord = 1.0
+		var p: Vector4 = _jeu.lieu.passages[etape[1]]
+		var but := Vector2(p.x, p.z)
+		# On part d'à trois mètres environ, sur le chemin qui y mène.
+		var chemin := _jeu.lieu.itineraire(_jeu.lieu.depart, Vector3(p.x, p.y, p.z))
+		var de := but
+		for k in range(chemin.size() - 1, -1, -1):
+			de = Vector2(chemin[k].x, chemin[k].z)
+			if de.distance_to(but) > 2.8:
+				break
+		de = _jeu.lieu.borner(de)
+		j.position = Vector3(de.x, _jeu.lieu.sol(de), de.y)
+		j.lacet = atan2(-(but - de).x, -(but - de).y)
+		j.perso.rotation.y = j.lacet + PI
+		await _attendre(0.9)
+		await _photo("passage_%s_%s" % etape)
+		_jeu.interface.manche.valeur = Vector2(0, 0.9)
+		_verifier(await _jusqua(func() -> bool: return _jeu._voyage, 7.0), "de « %s », on passe l'arche" % etape[0])
+		_jeu.interface.manche.valeur = Vector2.ZERO
+		_verifier(await _jusqua(func() -> bool: return _jeu.lieu != null and _jeu.lieu.id == etape[1] and not _jeu._voyage, 25.0), "on arrive dans « %s »" % etape[1])
+		await _attendre(5.4 if etape[1] != "lac" else 1.0)
+		_verifier(j.ecart_de_dos() < 0.1, "de dos")
+		await _photo("arrivee_%s_%s" % etape)
+		_verifier(not _jeu._voyage, "on n'est pas renvoyé aussitôt")
+
+
+func _chaudron_a_deux() -> void:
+	var jeux := await _deux_jeux()
+	var a := jeux[0]
+	var b := jeux[1]
+	a.reseau.ouvrir(false)
+	await _jusqua(func() -> bool: return a.reseau.en_salon())
+	b.reseau.rejoindre("127.0.0.1")
+	_verifier(await _jusqua(func() -> bool: return b.reseau.en_salon() and a.amis.size() == 1), "les deux joueurs sont dans la forêt")
+	if a.amis.is_empty():
+		return
+	Recettes.grimoire = 0
+	a.joueur._raccord = 1.0
+	b.joueur._raccord = 1.0
+	a.joueur.position = Vector3(-0.42, 0, 3.1)
+	b.joueur.position = Vector3(0.2, 0, 2.6)
+	await _attendre(0.5)
+	a.sur_place().jouer()
+	await _attendre(0.5)
+	b.sur_place().jouer()
+	_verifier(await _jusqua(func() -> bool: return a.chaudron.installe and b.chaudron.installe, 9.0), "chacun prend une place : %d et %d" % [a.chaudron.place, b.chaudron.place])
+	_verifier(await _jusqua(func() -> bool: return a.chaudron.place != b.chaudron.place, 3.0), "pas la même : %d et %d" % [a.chaudron.place, b.chaudron.place])
+	await _attendre(1.0)
+	_verifier(a.joueur.position.distance_to(b.joueur.position) > 0.5, "côte à côte")
+	var moi_b := b.reseau.moi()
+	a.chaudron.verser(0)
+	_verifier(await _jusqua(func() -> bool: return b.marmite.etat["dans"] == [0], 3.0), "l'hôte jette un champignon, l'invitée le voit")
+	b.chaudron.verser(4)
+	_verifier(await _jusqua(func() -> bool: return a.marmite.etat["dans"] == [0, 4] and a.marmite.etat["par"][1] == moi_b, 3.0), "elle ajoute de la rosée, il sait que c'est elle")
+	await _attendre(0.5)
+	await _photo("chaudron2_hote", _vues[0])
+	await _photo("chaudron2_invitee", _vues[1])
+	b.chaudron.verser(2)
+	_verifier(await _jusqua(func() -> bool: return b.marmite.bout(), 3.0), "au troisième, ça bout chez les deux")
+	_verifier(await _jusqua(func() -> bool: return b.joueur.has_node("Envoutement") and a.joueur.has_node("Envoutement"), 6.0), "les deux sont ensorcelés")
+	await _attendre(1.4)
+	var elle := a.amis.values()[0] as JoueurDistant
+	_verifier(a.joueur.perso.taille < 0.4 and b.joueur.perso.taille < 0.4 and elle.perso.taille < 0.4, "minuscules, chacun le voit chez l'autre (%.2f, %.2f, %.2f)" % [a.joueur.perso.taille, b.joueur.perso.taille, elle.perso.taille])
+	_verifier(absf(a.marmite.sort_de(moi_b)[1] - b.marmite.sort_de(moi_b)[1]) < 0.2, "pour la même durée")
+	await _photo("chaudron2_petits", _vues[0])
+	# Un message abîmé ne fait rien.
+	for faux: Dictionary in [{"jeu": "marmite", "dans": [99], "par": [1], "bout": 0.0}, {"jeu": "melange", "dans": "x"}, {"jeu": "sorts", "liste": [[1, 3, NAN]]}, {"jeu": "sorts", "liste": [[1, 77, 5.0]]}]:
+		b.marmite._ranger(faux)
+	_verifier(b.marmite.etat["dans"].is_empty(), "les messages abîmés sont ignorés")
+	# Elle va se faire soigner à Psykoria.
+	b.voyager("psykoria", false)
+	_verifier(await _jusqua(func() -> bool: return b.lieu != null and b.lieu.id == "psykoria" and not b._voyage, 25.0), "l'invitée part à Psykoria")
+	_verifier(b.joueur.has_node("Envoutement"), "encore minuscule")
+	b.marmite.demander("guerir")
+	_verifier(await _jusqua(func() -> bool: return not b.joueur.has_node("Envoutement"), 4.0), "le bouillon la guérit")
+	_verifier(await _jusqua(func() -> bool: return elle.get_node_or_null("Envoutement") == null, 3.0), "l'hôte le sait")
+	_verifier(a.joueur.has_node("Envoutement"), "lui est toujours ensorcelé")
+	b.reseau.quitter()
+	await _attendre(0.6)
+	_verifier(b.marmite.etat["dans"].is_empty() and b.marmite.fait_foi(), "partie, elle a son propre chaudron")

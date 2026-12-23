@@ -17,8 +17,9 @@ const CALCULS := {
 	"ciel_lac": [4096, 1024], "planches": [1024, 1024], "verrieres": [1024, 512],
 	"marbre_noir": [2048, 2048], "opus": [2048, 2048], "travertin": [1024, 1024], "ciel_theatre": [4096, 1024], "damas": [1024, 1024], "voute": [1024, 1024], "onyx": [1024, 512],
 	"dallage": [2048, 2048], "marbre_veine": [1024, 1024], "parquet": [1024, 1024], "globe": [512, 256],
+	"ciel_viperia": [4096, 1024], "ciel_psykoria": [4096, 1024], "ecorce": [1024, 1024], "humus": [1024, 1024], "pave_ancien": [1024, 1024], "pierre_usee": [1024, 1024],
 }
-const SANS_RELIEF: Array[String] = ["ciel", "ciel_lac", "ciel_theatre", "verrieres", "damas", "voute", "onyx", "dallage", "globe", "marbre_veine"]
+const SANS_RELIEF: Array[String] = ["ciel", "ciel_viperia", "ciel_psykoria", "ciel_lac", "ciel_theatre", "verrieres", "damas", "voute", "onyx", "dallage", "globe", "marbre_veine"]
 
 
 func _initialize() -> void:
@@ -30,11 +31,11 @@ func _peindre() -> void:
 	var voulues := OS.get_cmdline_user_args()
 	if voulues.is_empty() or "bruit" in voulues:
 		_bruit()
-	var dessins := DESSINS.merged(PeintreCasino.DESSINS).merged(PeintreTheatre.IMAGES).merged(PeintreChateau.TOILES)
+	var dessins := DESSINS.merged(PeintreCasino.DESSINS).merged(PeintreTheatre.IMAGES).merged(PeintreChateau.TOILES).merged(PeintreViperia.IMAGES).merged(PeintrePsykoria.IMAGES)
 	for nom: String in dessins:
-		if voulues.is_empty() or nom in voulues or ("casino" in voulues and nom in PeintreCasino.DESSINS) or ("theatre" in voulues and nom in PeintreTheatre.IMAGES) or ("chateau" in voulues and nom in PeintreChateau.TOILES):
+		if voulues.is_empty() or nom in voulues or ("casino" in voulues and nom in PeintreCasino.DESSINS) or ("theatre" in voulues and nom in PeintreTheatre.IMAGES) or ("chateau" in voulues and nom in PeintreChateau.TOILES) or ("viperia" in voulues and nom in PeintreViperia.IMAGES) or ("psykoria" in voulues and nom in PeintrePsykoria.IMAGES):
 			var d: Array = dessins[nom]
-			var p: Peintre = PeintreChateau.new() if nom in PeintreChateau.TOILES else PeintreTheatre.new() if nom in PeintreTheatre.IMAGES else PeintreCasino.new() if nom in PeintreCasino.DESSINS else (PeintreLac.new() if nom in PeintreLac.SUJETS else Peintre.new())
+			var p: Peintre = PeintrePsykoria.new() if nom in PeintrePsykoria.IMAGES else PeintreViperia.new() if nom in PeintreViperia.IMAGES else PeintreChateau.new() if nom in PeintreChateau.TOILES else PeintreTheatre.new() if nom in PeintreTheatre.IMAGES else PeintreCasino.new() if nom in PeintreCasino.DESSINS else (PeintreLac.new() if nom in PeintreLac.SUJETS else Peintre.new())
 			p.sujet = nom
 			var im := await _photo(p, Vector2i(d[0], d[1]) * d[2], d[3])
 			im.resize(d[0], d[1], Image.INTERPOLATE_LANCZOS)
@@ -42,7 +43,7 @@ func _peindre() -> void:
 				_rendre_opaque(im)
 			_garder(im, nom)
 	for nom: String in CALCULS:
-		if voulues.is_empty() or nom in voulues or ("chateau" in voulues and nom in ["dallage", "parquet", "globe", "marbre_veine"]):
+		if voulues.is_empty() or nom in voulues or ("chateau" in voulues and nom in ["dallage", "parquet", "globe", "marbre_veine"]) or ("viperia" in voulues and nom in ["ciel_viperia", "ecorce", "humus", "pave_ancien", "pierre_usee"]) or ("psykoria" in voulues and nom == "ciel_psykoria"):
 			var taille := Vector2i(CALCULS[nom][0], CALCULS[nom][1])
 			_garder(await _calcul(nom, taille, null), nom)
 			if nom not in SANS_RELIEF:

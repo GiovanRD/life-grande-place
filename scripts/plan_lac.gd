@@ -59,6 +59,9 @@ const PISTE := Vector2(3.4, 43.6)    # rond de danse au bord de l'eau, derrière
 const PISTE_R := 4.2
 const PISTE_H := 0.46
 const PORTAIL := Vector2(-9.6, 45.6)
+## L'arche à la lune, à l'écart entre les arbres : elle mène à la Forêt de Vipéria. Le lacet : vers où elle regarde (degrés).
+const VIPERIA := Vector2(-24.8, 29.3)
+const VIPERIA_LACET := 140.0
 
 ## Nénuphars : x, z, taille, fleur ou non.
 const LOTUS: Array[Vector4] = [
@@ -94,6 +97,7 @@ const PROMENADES := {
 	"Jusqu'à la statue": [Vector3(32.0, 0, -7.0), Vector3(15.0, 0, -7.0), Vector3(0.0, 0, 7.0)],
 	"Le pavillon fleuri": [Vector3(-11.88, 0, 32.91), Vector3(-15.6, 0, 26.6)],
 	"La piste de danse": [Vector3(3.4, 0, 43.6)],
+	"L'arche de Vipéria": [Vector3(-23.4, 0, 27.6)],
 }
 
 
@@ -125,6 +129,11 @@ static func terrain(a: float, e: float) -> float:
 	var chateau := pow(maxf(cos(a - deg_to_rad(140.0)), 0.0), 3.0)
 	var fond := smoothstep(-0.35, -0.95, cos(a))
 	return plat + smoothstep(6.0, 34.0, e) * (1.2 + 2.4 * fond) + smoothstep(26.0, 100.0, e) * (3.0 + 3.0 * fond + 15.0 * chateau)
+
+
+## D'où part, sur l'allée, le sentier de l'arche à la lune.
+static func vers_viperia() -> Vector2:
+	return sur_la_rive(atan2(VIPERIA.x, VIPERIA.y) + 0.012, ALLEE_RECUL)
 
 
 ## Le tablier du pont : hauteur à la fraction t (0 côté île, 1 côté rive).
@@ -171,6 +180,7 @@ static func bandes() -> Array[Dictionary]:
 	r.append({"nom": "ile", "points": ile, "demi": 0.8})
 	r.append({"nom": "piste", "points": PackedVector3Array([_h(PISTE, PISTE_H)]), "demi": PISTE_R - 0.3})
 	r.append({"nom": "acces", "points": PackedVector3Array([_h(PORTAIL, ALLEE_H), _h(sur_la_rive(deg_to_rad(-11.0), ALLEE_RECUL), ALLEE_H)]), "demi": 1.1})
+	r.append({"nom": "acces", "points": PackedVector3Array([_h(VIPERIA, ALLEE_H), _h(vers_viperia(), ALLEE_H)]), "demi": 0.95})
 	return r
 
 

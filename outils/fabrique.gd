@@ -390,13 +390,14 @@ func etoffe(haut_gauche: Vector3, haut_droit: Vector3, hauteur: float, n: Vector
 # --- Éclairage ---------------------------------------------------------------------------------------------------------
 
 const FORCE_LAMPES := 0.27
-const SOL := Color(0.24, 0.10, 0.15)
 
 ## Le couchant du lieu ; ceux-ci sont ceux de la Grande Place.
 var vers_soleil := Vector3(0.52, 0.42, 0.74)
 var soleil_ := Color(1.05, 0.66, 0.50)
 var ciel_haut := Color(0.26, 0.21, 0.50)
 var ciel_bas := Color(0.52, 0.27, 0.42)
+var rebond := Color(0.24, 0.10, 0.15)          # ce que renvoie le sol
+var penombre := Color(0.08, 0.028, 0.055)      # ce qui reste là où le ciel est caché
 ## Matières qui font de l'ombre, et celles qui laissent passer la lumière.
 var ombrantes: Array[String] = ["marbre", "or", "roche", "bois", "toit"]
 var feuilles: Array[String] = ["feuillage"]
@@ -440,7 +441,7 @@ func preparer_lampes() -> void:
 
 func ciel(d: Vector3) -> Color:
 	if d.y < 0.0:
-		return SOL
+		return rebond
 	return ciel_bas.lerp(ciel_haut, smoothstep(0.0, 0.65, d.y))
 
 
@@ -458,7 +459,7 @@ func lumiere(espace: PhysicsDirectSpaceState3D, p: Vector3, n: Vector3, feuille 
 		var a := i * 2.399963
 		var d := (t * cos(a) * sqrt(u) + b * sin(a) * sqrt(u) + n * sqrt(1.0 - u)).normalized()
 		if d.y < -0.02:
-			somme += SOL * 0.8
+			somme += rebond * 0.8
 			continue
 		rayon.to = o + d * 9.0
 		var choc := espace.intersect_ray(rayon)
@@ -466,7 +467,7 @@ func lumiere(espace: PhysicsDirectSpaceState3D, p: Vector3, n: Vector3, feuille 
 			somme += ciel(d)
 		else:
 			var dist: float = o.distance_to(choc["position"])
-			somme += Color(0.08, 0.028, 0.055).lerp(ciel(d), 0.45 * smoothstep(0.8, 9.0, dist))
+			somme += penombre.lerp(ciel(d), 0.45 * smoothstep(0.8, 9.0, dist))
 	somme /= nb
 	var soleil := maxf(n.dot(vers_soleil.normalized()), 0.35 if feuille else 0.0)
 	if soleil > 0.0:

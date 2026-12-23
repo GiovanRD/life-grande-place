@@ -65,7 +65,7 @@ func atteignable(p: Vector2) -> bool:
 
 ## Par où passer sur une bande : ses points, sauf si le lieu en dit autrement (contourner une table…).
 func _route_de(b: Dictionary) -> PackedVector3Array:
-	return b["points"]
+	return b.get("route", b["points"])
 
 
 ## Un point tous les mètres sur chaque bande ; ceux de deux bandes qui se touchent sont reliés.

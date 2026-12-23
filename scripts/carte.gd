@@ -5,7 +5,7 @@ extends Control
 signal destination(p: Vector3)
 
 const ZONES := {"place": Rect2(-27.0, -34.0, 54.0, 68.0), "lac": Rect2(-50.0, -48.0, 100.0, 102.0), "casino": Rect2(-15.0, -28.6, 30.0, 49.6), "theatre": Rect2(-20.0, -14.5, 34.0, 43.0),
-	"chateau": Rect2(-27.5, -48.0, 53.0, 69.0)}       # mètres montrés (x, z)
+	"chateau": Rect2(-27.5, -48.0, 53.0, 69.0), "viperia": Rect2(-20.0, -17.0, 36.0, 35.0), "psykoria": Rect2(-16.5, -18.5, 33.0, 38.0)}       # mètres montrés (x, z)
 
 var lieu: Lieu
 var joueur: Joueur
@@ -48,7 +48,7 @@ func _gui_input(e: InputEvent) -> void:
 	var m := e as InputEventMouseButton
 	if m and m.pressed and m.button_index == MOUSE_BUTTON_LEFT:
 		var p := (m.position - size * 0.5) / _echelle() + (ZONES[lieu.id] as Rect2).get_center()
-		if lieu.id == "lac" and not lieu.atteignable(p):       # l'allée est étroite : on accepte un doigt un peu à côté
+		if lieu.id in ["lac", "viperia", "psykoria"] and not lieu.atteignable(p):       # les chemins sont étroits : on accepte un doigt un peu à côté
 			var q := lieu.borner(p)
 			if q.distance_to(p) < 3.5:
 				p = q
@@ -65,6 +65,8 @@ func _draw() -> void:
 		"casino": _dessiner_casino()
 		"theatre": _dessiner_theatre()
 		"chateau": _dessiner_chateau()
+		"viperia": _dessiner_viperia()
+		"psykoria": _dessiner_psykoria()
 		_: _dessiner_place()
 	_dessiner_passages()
 	_dessiner_gens()
@@ -310,6 +312,101 @@ func _dessiner_chateau() -> void:
 	_ecrire(_vers(Vector2(0, -9.0)), "Salle du trône")
 
 
+# --- La Forêt de Vipéria et Psykoria ------------------------------------------------------------------------------------------------------
+
+## Les chemins d'un lieu fait de bandes : le bord, puis le sol.
+func _dessiner_bandes(bandes: Array[Dictionary], bord: Color, terre: Color) -> void:
+	for passe in 2:
+		for b in bandes:
+			var p := PackedVector2Array()
+			for q: Vector3 in b["points"]:
+				p.append(_vers(Vector2(q.x, q.z)))
+			var l := (float(b["demi"]) * 2.0 + (0.35 if passe == 0 else 0.0)) * _echelle()
+			var c := bord if passe == 0 else terre
+			if p.size() > 1:
+				draw_polyline(p, c, l, true)
+			for q in p:
+				draw_circle(q, l * 0.5, c, true, -1.0, true)
+
+
+## Les bords d'une pièce d'eau, cherchés depuis son milieu ; `distance` : négative dans l'eau.
+func _nappe_d_eau(centre: Vector2, distance: Callable, couleur: Color) -> void:
+	var p := PackedVector2Array()
+	for i in 48:
+		var d := Vector2(sin(TAU * i / 48.0), cos(TAU * i / 48.0))
+		var r := 0.0
+		while r < 14.0 and float(distance.call(centre + d * (r + 0.4))) < 0.0:
+			r += 0.4
+		p.append(_vers(centre + d * r))
+	draw_colored_polygon(p, couleur)
+
+
+func _dessiner_viperia() -> void:
+	draw_rect(Rect2(Vector2.ZERO, size), Color("171029"))
+	for i in 150:                                          # la forêt, en houppiers
+		var a := i * 2.39996
+		var q := Vector2(-2.0, 0.5) + Vector2(sin(a), cos(a)) * 1.72 * sqrt(i)
+		_rond(q, 1.25, Color("241a3c") if i % 3 else Color("2c2046"))
+	_nappe_d_eau(Vector2(5.4, -2.0), PlanViperia.mare, Color("4a3f96"))
+	_nappe_d_eau(Vector2(5.4, -10.6), PlanViperia.bassin, Color("5a4fae"))
+	_dessiner_bandes((lieu as LieuEnBandes)._bandes, Color("7a6590"), Color("4b3b5e"))
+	for c: Array in PlanViperia.CASCADES:
+		_rond(Vector2(c[0], c[1]), 0.5 * float(c[4]), Color("b9b4ff"))
+	for q in PlanViperia.PILIERS:
+		_rond(Vector2(q.x, q.y), 0.45, Color("cbb7a2"))
+	_rond(PlanViperia.ARBRE, 1.1, Color("6a4c3a"))
+	_rond(PlanViperia.ARBRE, 2.6, Color("8a50c4", 0.55))
+	for c in PlanViperia.CHAMPIGNONS:
+		if c.w > 0.25:
+			_rond(Vector2(c.x, c.y), 0.32, Color("5fe4f0"))
+	for l: Array in PlanViperia.LANTERNES:
+		_rond(Vector2((l[0] as Vector3).x, (l[0] as Vector3).z), 0.26, Color("ffc46a"))
+	for b in PlanViperia.BANCS:
+		_rond(Vector2(b.x, b.y), 0.4, Color("d8c6b4"))
+	_rond(Vector2.ZERO, PlanViperia.ESTRADE_R, Color("8c7a98"))
+	_rond(Vector2.ZERO, 0.78, Color("1a1226"))
+	_rond(Vector2.ZERO, 0.58, Color("d86bff"))
+	_ecrire(_vers(Vector2(0, 1.7)) + Vector2(0, 12), "Le chaudron")
+	_ecrire(_vers(Vector2(7.6, -13.6)), "Les cascades")
+
+
+func _dessiner_psykoria() -> void:
+	var e := _echelle()
+	draw_rect(Rect2(Vector2.ZERO, size), Color("1a0f30"))
+	for i in 130:
+		var a := i * 2.39996
+		_rond(Vector2(sin(a), cos(a)) * 1.75 * sqrt(i), 1.25, Color("261844") if i % 3 else Color("2e1c50"))
+	_dessiner_bandes((lieu as LieuEnBandes)._bandes, Color("8a5fa8"), Color("4d3768"))
+	_nappe_d_eau(PlanPsykoria.ETANG, PlanPsykoria.etang, Color("4f7ad8"))
+	for g: Array in PlanPsykoria.GEANTS:
+		_rond(Vector2(g[0], g[1]), float(g[3]) * 0.42, Color("35c9d8", 0.8) if g[4] == 0 else Color("e8569e", 0.8))
+	# La spirale.
+	_rond(Vector2.ZERO, PlanPsykoria.SPIRALE_R, Color("6d4a8c"))
+	for k in 5:
+		var p := PackedVector2Array()
+		for i in 30:
+			var r := lerpf(0.25, PlanPsykoria.SPIRALE_R * 0.9, i / 29.0)
+			var a := TAU * k / 5.0 + 2.6 * i / 29.0
+			p.append(_vers(Vector2(sin(a), cos(a)) * r))
+		draw_polyline(p, Color.from_hsv(fmod(0.72 + 0.12 * k, 1.0), 0.55, 1.0), 0.28 * e, true)
+	for m in PlanPsykoria.MAISONS:
+		var t: float = m["t"]
+		_rond(m["ou"], 2.35 * t, (m["lueur"] as Color).darkened(0.42))
+		_rond(m["ou"], 1.5 * t, (m["lueur"] as Color).darkened(0.10))
+		_rond(m["ou"], 0.5 * t, Color("fff0fa"))
+	var comptoir := PackedVector2Array()
+	for c: Vector2 in [Vector2(-1.6, -1.5), Vector2(1.6, -1.5), Vector2(1.6, 0.4), Vector2(-1.6, 0.4)]:
+		comptoir.append(_vers(PlanPsykoria._de_la_cantine(c)))
+	draw_colored_polygon(comptoir, Color("d8405a"))
+	draw_polyline(_ferme(comptoir), Color("ffd9a8"), 2.0, true)
+	_rond(PlanPsykoria.ARBRES_ENLACES + Vector2(-0.8, 0), 1.7, Color("f07ac8", 0.9))
+	_rond(PlanPsykoria.ARBRES_ENLACES + Vector2(0.8, 0), 1.7, Color("5fdcf0", 0.9))
+	for b in PlanPsykoria.BANCS:
+		_rond(Vector2(b.x, b.y), 0.4, Color("d8c6b4"))
+	_ecrire(_vers(PlanPsykoria.CANTINE) + Vector2(0, 24), "Chez Ajjumma")
+	_ecrire(_vers(PlanPsykoria.ARBRES_ENLACES) + Vector2(0, -20), "Ajju & Nia")
+
+
 ## Un rectangle du plan, sur la carte.
 func _rectangle(r: Rect2) -> Rect2:
 	return Rect2(_vers(r.position), r.size * _echelle())
@@ -331,7 +428,7 @@ func _dessiner_passages() -> void:
 		draw_circle(q, 11, Color("2a1236", 0.85), true, -1.0, true)
 		for s: float in [-1.0, 1.0]:
 			draw_colored_polygon(PackedVector2Array([q, q + Vector2(6.5 * s, -6.5), q + Vector2(7.5 * s, 0), q + Vector2(4.5 * s, 5.5)]), Color("ffb0ee"))
-		_ecrire(q + (Vector2(0, 25) if q.y < size.y - 34.0 else (Vector2(0, -15) if lieu.id != "casino" else Vector2(62, 5))), Lieu.LIEUX[ou]["nom"], Color("ffd3f5"))
+		_ecrire(q + (Vector2(0, 25) if q.y < size.y - 34.0 else (Vector2(0, -15) if lieu.id != "casino" else Vector2(62, 5))), "?" if Lieu.LIEUX[ou].get("cache", "") == lieu.id else Lieu.LIEUX[ou]["nom"], Color("ffd3f5"))      # un lieu caché ne dit pas son nom
 
 
 func _dessiner_gens() -> void:

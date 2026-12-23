@@ -19,8 +19,8 @@ func batir(atelier: Fabrique) -> void:
 	f.soleil_ = Color(1.10, 0.62, 0.40)
 	f.ciel_haut = Color(0.30, 0.22, 0.46)
 	f.ciel_bas = Color(0.62, 0.32, 0.40)
-	f.ombrantes.append_array(["planches", "herbe", "galet", "coque", "allee"])
-	f.feuilles.append_array(["feuillage_lac", "verdure", "dahlia", "lotus", "rideau"])
+	f.ombrantes.append_array(["planches", "herbe", "galet", "coque", "allee", "pierre_usee"])
+	f.feuilles.append_array(["feuillage_lac", "verdure", "dahlia", "lotus", "rideau", "feuilles", "herbes", "fleurs_nuit"])
 	f.section = "rive"
 	_rive()
 	f.section = "fleurs"
@@ -54,6 +54,8 @@ func batir(atelier: Fabrique) -> void:
 	f.section = "piste"
 	_piste()
 	arche(f, Vector3(PlanLac.PORTAIL.x, PlanLac.ALLEE_H, PlanLac.PORTAIL.y), PI - 0.36, alea, "feuillage_lac")
+	f.section = "sentier_lune"
+	_vers_viperia()
 
 
 # --- Outils -----------------------------------------------------------------------------------------------------------------
@@ -264,6 +266,8 @@ func _bords_fleuris() -> void:
 			continue
 		var t := alea.randf_range(0.55, 1.0) * (1.25 if cote > 0.0 else 0.8)
 		var vers := Vector3(-p.x, 0, -p.y).normalized()
+		if _sur_le_sentier(p, 1.25):
+			t = 0.0                         # rien n'y pousse (et le hasard du reste ne change pas)
 		_carte(Vector3(p.x, PlanLac.terrain(a, e) + t * 0.36, p.y), t, vers * 0.5 + Vector3(0, 0.8, 0), 2, alea.randf_range(-0.2, 0.2), vers + _au_hasard(0.7) * Vector3(1, 0.15, 1), 1.0, alea.randf_range(0.5, 1.1))
 	for k in 420:        # verdure sombre derrière les fleurs
 		var a := alea.randf() * TAU
@@ -273,6 +277,8 @@ func _bords_fleuris() -> void:
 			continue
 		var t := alea.randf_range(1.0, 2.0)
 		var vers := Vector3(-p.x, 0, -p.y).normalized()
+		if _sur_le_sentier(p, 1.7):
+			t = 0.0
 		_carte(Vector3(p.x, PlanLac.terrain(a, e) + t * 0.34, p.y), t, vers * 0.4 + Vector3(0, 0.7, 0), 3, alea.randf() * TAU, vers + _au_hasard(0.5), 0.6, alea.randf_range(0.7, 1.2))
 
 
@@ -1061,6 +1067,41 @@ func _piste() -> void:
 		var a := deg_to_rad(-100.0 + 25.0 * k)
 		if absf(rad_to_deg(a)) < 100.0:
 			_lanterne(c + Vector3(sin(a), 0, cos(a)) * (r + 0.55) + Vector3(0, -0.06, 0), 0.62, a)
+
+
+## Le long du sentier de l'arche à la lune ?
+func _sur_le_sentier(p: Vector2, marge: float) -> bool:
+	var fin := PlanLac.VIPERIA + (PlanLac.VIPERIA - PlanLac.vers_viperia()).normalized() * 2.4
+	return Geometry2D.get_closest_point_to_segment(p, PlanLac.vers_viperia(), fin).distance_to(p) < marge
+
+
+## Un sentier de pierres moussues qui s'enfonce entre les arbres, jusqu'à l'arche à la lune : la nuit de Vipéria en déborde.
+func _vers_viperia() -> void:
+	var de := PlanLac.vers_viperia()
+	var axe := (PlanLac.VIPERIA - de).normalized()
+	var cote := axe.orthogonal()
+	var fin := PlanLac.VIPERIA + axe * 1.3
+	f.nappe("allee", func(u: float, v: float) -> Vector3:
+		var q := de.lerp(fin, u) + cote * (v * 2.0 - 1.0) * lerpf(1.15, 0.98, u)
+		return Vector3(q.x, PlanLac.ALLEE_H + 0.02 + 0.03 * u, q.y), 12, 4, Vector2(5.6, 2.1), Vector3.UP)
+	var ou := Transform3D(Basis(Vector3.UP, deg_to_rad(PlanLac.VIPERIA_LACET)), Vector3(PlanLac.VIPERIA.x, PlanLac.ALLEE_H, PlanLac.VIPERIA.y))
+	ChantierViperia.arche_de_lune(f, ou, alea)
+	f.lampe(ou * Vector3(0, 1.7, 1.1), Color(0.74, 0.44, 1.0) * 3.2, 5.0)      # la lueur de la forêt passe à travers l'arche
+	f.lampe(ou * Vector3(0, 1.7, -1.1), Color(0.74, 0.44, 1.0) * 1.8, 4.0)
+	for s: float in [-1.0, 1.0]:
+		_lanterne(Vector3(de.x, PlanLac.ALLEE_H, de.y) + Vector3(axe.x, 0, axe.y) * 1.9 + Vector3(cote.x, 0, cote.y) * 1.32 * s, 0.50, 0.4 * s)
+	var long := de.distance_to(fin)
+	for k in 34:                # fougères et fleurs violettes, de plus en plus serrées vers l'arche
+		var s := 1.0 if k % 2 else -1.0
+		var u := lerpf(0.36, 1.0, sqrt((k / 2 + alea.randf()) / 17.0))
+		var q := de + axe * u * long + cote * s * alea.randf_range(1.35, 2.3)
+		var t := alea.randf_range(0.5, 0.95)
+		var n := Vector3(-cote.x * s, 1.0, -cote.y * s)
+		ChantierViperia.carte(f, Vector3(q.x, PlanLac.ALLEE_H + t * 0.40, q.y), t, t, n, [11, 0, 3, 12][k % 4] if k % 4 != 1 else 2, alea.randf_range(-0.2, 0.2), Vector3(-cote.x * s, 0.1, -cote.y * s) + _au_hasard(0.8), 0.8, alea.randf_range(0.7, 1.2))
+	for k in 5:                 # quelques champignons de lune au pied des pierres
+		var s := 1.0 if k % 2 else -1.0
+		var q := PlanLac.VIPERIA + cote * s * alea.randf_range(1.75, 2.2) - axe * alea.randf_range(-0.3, 1.2)
+		ChantierViperia.champignon(f, Vector3(q.x, PlanLac.ALLEE_H, q.y), alea.randf_range(0.30, 0.52), 0.24, alea)
 
 
 ## L'arche fleurie qui relie les deux lieux. Sert aussi sur la Grande Place.

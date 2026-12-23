@@ -36,6 +36,12 @@ var assis := false
 var debout := false                # installé sans siège : une table où l'on joue debout, une machine à sous
 var vue := {}                      # à une table du casino : « oeil » et « cible » de la caméra
 
+var grandeur := 1.0                # d'une potion de Vipéria (voir Envoutement) : la caméra suit
+var abaisse := 0.0                 # la même : de combien la caméra descend pour une petite bête (m)
+var vole := false                  # la même : il peut battre des ailes en l'air
+var folie := 0.0                   # la même : ses pas ne vont plus où il veut (0 à 1)
+var pesanteur := 1.0               # la même : il retombe plus ou moins vite
+
 var _vitesse := Vector2.ZERO
 var _hauteur := 0.0
 var _chute := 0.0
@@ -44,6 +50,7 @@ var _nom_route := ""
 var _bloque := 0.0
 var _recul_vu := RECUL
 var _pivot_y := 0.0
+var _suit_saut := 0.6              # part du saut que suit la caméra : presque tout quand on vole
 var _glisse := false
 var _repos_souris := 9.0
 var _cap := 0.0                    # direction imposée au corps…
@@ -156,13 +163,18 @@ func commande() -> Vector2:
 	if not libre or a_table():
 		return Vector2.ZERO
 	var touches := _touches()
-	return touches if touches != Vector2.ZERO else manche
+	var v := touches if touches != Vector2.ZERO else manche
+	return v.rotated(folie * 1.5 * sin(Time.get_ticks_msec() * 0.0024)) if folie > 0.0 else v
 
 
 func sauter() -> void:
 	if danse:
 		if libre:
 			danse_quittee.emit()
+		return
+	if vole and _hauteur > 0.0 and libre:
+		if _hauteur < 5.0:
+			_chute = 2.6
 		return
 	if _hauteur <= 0.0 and libre and not a_table():
 		se_lever()
@@ -459,7 +471,7 @@ func _process(delta: float) -> void:
 	perso.avancer_a(vitesse_vue)
 	if _hauteur > 0.0 or _chute > 0.0:
 		_hauteur += _chute * delta
-		_chute -= GRAVITE * delta
+		_chute -= GRAVITE * pesanteur * delta
 		if _hauteur <= 0.0:
 			_hauteur = 0.0
 			_chute = 0.0
@@ -516,17 +528,20 @@ func _pousser(q: Vector2) -> Vector2:
 # --- Caméra ----------------------------------------------------------------------------------------------------------------------
 
 func placer_camera(delta := 1.0) -> void:
-	var b := Basis.from_euler(Vector3(tangage, lacet, 0))
+	var b := Basis.from_euler(Vector3(tangage - 0.20 * abaisse, lacet, 0))
+	_suit_saut = lerpf(_suit_saut, 0.6 if pesanteur >= 1.0 else 0.96, 1.0 - exp(-delta * 2.5))
 	_pivot_y = lerpf(_pivot_y, position.y, 1.0 - exp(-delta * 12.0))
-	var pivot := Vector3(position.x + _decalage.x, _pivot_y + HAUTEUR + _hauteur * 0.6 - (0.35 if assis else 0.0), position.z + _decalage.z)
-	var voulu := recul
+	var pivot := Vector3(position.x + _decalage.x, _pivot_y + HAUTEUR * grandeur + _hauteur * _suit_saut - abaisse - (0.35 * grandeur if assis else 0.0), position.z + _decalage.z)
+	var loin := recul * lerpf(0.30, 1.0, grandeur) if grandeur < 1.0 else recul * grandeur
+	var epaule := EPAULE * grandeur
+	var voulu := loin
 	for k in range(4, 13):      # on s'arrête avant d'entrer dans un mur, dans le sol ou hors du lieu
-		var d := recul * k / 12.0
-		if lieu.gene(pivot + b * Vector3(EPAULE, 0, d)):
-			voulu = maxf(recul * (k - 1) / 12.0, 0.7)
+		var d := loin * k / 12.0
+		if lieu.gene(pivot + b * Vector3(epaule, 0, d)) and grandeur >= 1.0:
+			voulu = maxf(loin * (k - 1) / 12.0, 0.7)
 			break
 	_recul_vu = lerpf(_recul_vu, voulu, 1.0 - exp(-delta * (18.0 if voulu < _recul_vu else 5.0)))
-	var t := Transform3D(b, pivot + b * Vector3(EPAULE, 0, _recul_vu)) if not assis or vue.is_empty() else _vue_de_table()
+	var t := Transform3D(b, pivot + b * Vector3(epaule, 0, _recul_vu)) if not assis or vue.is_empty() else _vue_de_table()
 	if _raccord < 1.0:
 		_raccord_attente = 0.0 if commande() != Vector2.ZERO else _raccord_attente - delta
 		if _raccord_attente <= 0.0:

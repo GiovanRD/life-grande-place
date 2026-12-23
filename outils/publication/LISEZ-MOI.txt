@@ -37,6 +37,13 @@ Sept pièces à visiter : le grand hall, la salle du trône, le banquet, la bibl
 - C pour t'asseoir : à table, dans un fauteuil, au jardin. Pour te lever : marche.
 - Le bouton Carte montre toutes les pièces ; touche un endroit pour y aller à pied.
 
+LA FORÊT DE VIPÉRIA
+Au bord du lac, à gauche du pavillon fleuri, passe sous l'arche à la lune, ou choisis la forêt dans le bouton Promenades.
+Approche-toi du chaudron, puis touche G (ou Interactions, « Rejoindre le chaudron »).
+- Jette trois ingrédients : au troisième, ça bout… et tous ceux qui sont autour changent de forme quelques secondes.
+- Tes amis peuvent jeter les leurs dans la même potion. Douze recettes à trouver, 100 pièces chacune ; le grimoire donne des indices.
+- On dit qu'un passage est caché dans la forêt, contre un vieux mur…
+
 JOUER ENSEMBLE
 Bouton aux deux silhouettes en bas de l'écran, ou touche J.
 - L'un ouvre un salon et donne son code de 5 caractères ; les autres l'écrivent, puis « Rejoindre ».

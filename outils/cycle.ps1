@@ -1,10 +1,10 @@
 # Refait ce qui est demandé, photographie, puis compare au visuel.
-#   outils\cycle.ps1 -Dossier C:/images [-Lac|-Casino|-Theatre|-Chateau] [-Textures "dalles"] [-Batir "tout" ou "palais fontaine"] [-Vues "x,y,z,cx,cy,cz"] [-Morceaux "x,y,l,h ..."]
-param([string]$Dossier, [string]$Textures = "", [string]$Batir = "", [string]$Vues = "visuel", [string]$Morceaux = "", [switch]$Importer, [switch]$Lac, [switch]$Casino, [switch]$Theatre, [switch]$Chateau, [switch]$Foule)
+#   outils\cycle.ps1 -Dossier C:/images [-Lac|-Casino|-Theatre|-Chateau|-Viperia|-Psykoria] [-Textures "dalles"] [-Batir "tout" ou "palais fontaine"] [-Vues "x,y,z,cx,cy,cz"] [-Morceaux "x,y,l,h ..."]
+param([string]$Dossier, [string]$Textures = "", [string]$Batir = "", [string]$Vues = "visuel", [string]$Morceaux = "", [switch]$Importer, [switch]$Lac, [switch]$Casino, [switch]$Theatre, [switch]$Chateau, [switch]$Viperia, [switch]$Psykoria, [switch]$Foule)
 $t = Join-Path $PSScriptRoot "tester.ps1"
 $montre = [Diagnostics.Stopwatch]::StartNew()
-$lieu = if ($Lac) { "lac " } elseif ($Casino) { "casino " } elseif ($Theatre) { "theatre " } elseif ($Chateau) { "chateau " } else { "" }
-$taille = if ($Lac -or $Casino -or $Theatre -or $Chateau) { "1280x720" } else { "1536x768" }
+$lieu = if ($Lac) { "lac " } elseif ($Casino) { "casino " } elseif ($Theatre) { "theatre " } elseif ($Chateau) { "chateau " } elseif ($Viperia) { "viperia " } elseif ($Psykoria) { "psykoria " } else { "" }
+$taille = if ($Lac -or $Casino -or $Theatre -or $Chateau -or $Viperia -or $Psykoria) { "1280x720" } else { "1536x768" }
 $gens = if ($Foule) { "foule " } else { "" }
 if ($Textures -ne "") { & $t -Script res://outils/textures.gd -Fenetre -Taille 320x180 -Suite $Textures -Limite 60 | Select-String "code|rror" }
 if ($Textures -ne "" -or $Importer) { & $t -Import -Limite 120 | Select-String "SCRIPT|SHADER" }

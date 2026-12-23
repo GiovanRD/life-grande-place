@@ -28,7 +28,7 @@ signal compte(jeu: String, pieces: int, motif: String)
 signal non(pourquoi: String, montant: int)
 
 const JEU := "LIFE Grande Place"
-const VERSION := 4                         # à augmenter quand les messages changent
+const VERSION := 5                         # à augmenter quand les messages changent
 const RELAIS := "34.58.36.40"              # le relais LIFE, le même que pour le premier jeu
 const PORT_RELAIS := 7778
 const PORT := 7787                         # même Wi-Fi
@@ -36,7 +36,7 @@ const PLACES := 8
 const CADENCE := 1.0 / 15.0
 const PATIENCE := 11.0                     # secondes pour se connecter
 const PATIENCE_INVITATION := 25.0
-const LIEUX: Array[String] = ["place", "lac", "casino", "theatre", "chateau"]
+const LIEUX: Array[String] = ["place", "lac", "casino", "theatre", "chateau", "viperia", "psykoria"]
 const LONGUEUR_NOM := 16
 const LONGUEUR_TEXTE := 120
 
@@ -287,6 +287,12 @@ func _envoyer_etats() -> void:
 	for id: int in joueurs:
 		if id != 1:
 			_les_etats.rpc_id(id, qui, tout)
+
+
+## Hôte : où se tient ce joueur ; à l'infini si l'on n'en sait rien.
+func place_de(id: int) -> Vector3:
+	var v: PackedFloat32Array = _etats.get(id, PackedFloat32Array())
+	return Vector3(v[0], v[1], v[2]) if v.size() >= 3 else Vector3.INF
 
 
 static func _bon_etat(v: PackedFloat32Array) -> bool:

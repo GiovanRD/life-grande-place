@@ -1,14 +1,16 @@
 # LIFE — Grande Place
 
 Le deuxième jeu de LIFE : la Grande Place au coucher du soleil, le Lac au papillon, le Casino LIFE et le
-Théâtre des Ailes, d'après les quatre visuels du dossier `reference/`, et le Château LIFE, derrière le palais. Il est séparé de `life-jeu` : seuls les modèles 3D
-des membres en viennent.
+Théâtre des Ailes, d'après les visuels du dossier `reference/`, le Château LIFE, derrière le palais, la Forêt de Vipéria et,
+bien caché, le village de Psykoria. Il est séparé de `life-jeu` : seuls les modèles 3D des membres en viennent.
 
 ![En haut le visuel, en bas le jeu](reference/comparaison.jpg)
 ![Le lac : en haut le visuel, en bas le jeu](reference/comparaison_lac.jpg)
 ![Le casino : en haut le visuel, en bas le jeu](reference/comparaison_casino.jpg)
 ![Le théâtre : en haut le visuel, en bas le jeu](reference/comparaison_theatre.jpg)
 ![Le Château LIFE : l'entrée, la salle du trône, le banquet, la bibliothèque, le trésor et le jardin d'hiver](reference/chateau.jpg)
+![La Forêt de Vipéria : en haut le visuel, en bas le jeu](reference/comparaison_viperia.jpg)
+![Psykoria : l'arrivée, la cantine d'Ajjumma, les arbres enlacés et la place](reference/psykoria.jpg)
 
 ## Jouer
 
@@ -35,6 +37,11 @@ pour récupérer les images et les modèles).
 | Aller au casino | passer les portes d'or, au fond du jardin de la place | Promenades |
 | Aller au théâtre | passer la porte aux ailes de vitrail, au fond du jardin de la place, en face du casino | Promenades |
 | Entrer au château | passer le pont de marbre, au pied du palais, puis les portes d'or | Promenades |
+| Aller à la Forêt de Vipéria | passer sous l'arche à la lune, au bord du lac, à gauche du pavillon fleuri | Promenades |
+| Aller à Psykoria | trouver le portail caché dans la forêt, contre un vieux mur | |
+| Rejoindre le chaudron | G quand on est tout près | Interactions, « Rejoindre le chaudron » |
+| Jeter un ingrédient | cliquer dessus | toucher l'ingrédient |
+| Prendre un bol chez Ajjumma | G devant le comptoir | Interactions |
 | Monter sur le trône | G quand on est tout près | Interactions, « Monter sur le trône » |
 | S'asseoir | C | Interactions, « S'asseoir » |
 | Jouer à une table ou à une machine | G quand on est tout près | bouton « Jouer… » |
@@ -119,14 +126,31 @@ du salon voient le même sacre, sans rien envoyer de plus : chaque jeu sait déj
 - La vue de l'intérieur, à travers la porte, est une photo : `outils/tableaux/seuil.jpg` (`shaders/seuil.gdshader`). À refaire si le
   hall ou la nef changent : `voir.gd` avec `-Taille 720x720 -Suite "chateau champ=80 <image> 0,1.7,16.9,0,1.7,0"`, puis `textures.gd` avec `seuil`.
 
+## La Forêt de Vipéria et Psykoria
+
+Une nuit violette, la lune, des cascades, des ruines, et un **chaudron** : on y jette trois ingrédients parmi huit, seul ou à
+plusieurs, et pouf ! Tous ceux qui sont autour changent pour quelques secondes. Géant, minuscule, grenouille, vipère,
+citrouille, papillon qui vole, fantôme, arc-en-ciel… Douze recettes à trouver, une par indice du grimoire.
+
+Contre un vieux mur de la forêt, un portail mène à **Psykoria**, un petit village de maisons-champignons qui n'apparaît dans
+aucun menu : c'est le seul chemin. Ajjumma y tient sa cantine (son bouillon lève tous les sorts), des psk montent la garde, et
+deux arbres enlacés rendent hommage à Ajju et à Nia.
+
+- `scripts/plan_viperia.gd`, `plan_psykoria.gd` : les mesures. `viperia.gd`, `psykoria.gd` : les lieux ; `lieu_de_nuit.gd` : ce qu'ils partagent.
+- `scripts/viperia/recettes.gd` : les ingrédients, les recettes et leurs indices. **Pour ajouter une recette, c'est ici.**
+- `marmite.gd` : ce que contient le chaudron et qui est ensorcelé (l'hôte décide). `envoutement.gd` et `metamorphose.gd` : ce
+  qu'on voit. `au_chaudron.gd` et `ecran_chaudron.gd` : le joueur et son panneau. `au_village.gd` : la cantine.
+- `outils/chantier_viperia.gd`, `chantier_psykoria.gd`, `peintre_viperia.gd`, `peintre_psykoria.gd` : le décor et les images.
+- Ce que l'on aperçoit à travers les arches du lac et de la forêt sont des photos : `outils/apercus.gd` (mode d'emploi en tête du fichier).
+
 ## Modifier
 
-- `scripts/plan.gd`, `plan_lac.gd`, `plan_casino.gd`, `plan_theatre.gd`, `plan_chateau.gd` : où se trouve chaque chose, dans chaque lieu.
+- `scripts/plan.gd`, `plan_lac.gd`, `plan_casino.gd`, `plan_theatre.gd`, `plan_chateau.gd`, `plan_viperia.gd`, `plan_psykoria.gd` : où se trouve chaque chose, dans chaque lieu.
 - `scripts/lieu.gd` : ce que les lieux ont en commun ; `place.gd`, `lac.gd`, `casino.gd`, `theatre.gd` et `chateau.gd` : le reste.
 - `outils/` : l'atelier. Il peint les images (`textures.gd`) et construit le décor avec sa lumière (`batir.gd`).
-  Après un changement dans le plan ou un chantier : `outils\tester.ps1 -Script res://outils/batir.gd` (`-Suite "lac"`, `"casino"`, `"theatre"` ou `"chateau"` pour les autres lieux).
-- `outils/cycle.ps1` : refait ce qu'on demande, photographie, et compare au visuel (`-Lac`, `-Casino`, `-Theatre`, `-Chateau`).
-- `outils/essai.gd` : essaie le jeu par parties (`ecrans`, `place`, `lac`, `danse`, `salon`, `amis`, `relais`, et celles du casino, du théâtre et du château, listées en tête du fichier) et compte les défauts.
+  Après un changement dans le plan ou un chantier : `outils\tester.ps1 -Script res://outils/batir.gd` (`-Suite "lac"`, `"casino"`, `"theatre"`, `"chateau"`, `"viperia"` ou `"psykoria"` pour les autres lieux).
+- `outils/cycle.ps1` : refait ce qu'on demande, photographie, et compare au visuel (`-Lac`, `-Casino`, `-Theatre`, `-Chateau`, `-Viperia`, `-Psykoria`).
+- `outils/essai.gd` : essaie le jeu par parties (`ecrans`, `place`, `lac`, `danse`, `salon`, `amis`, `relais`, et celles du casino, du théâtre, du château et de la forêt, listées en tête du fichier) et compte les défauts.
 - `outils/studio.gd` : photographie un personnage ou un couple seul ; `outils/mains.gd` : mesure la danse (mains, pieds).
 - `outils/publier.ps1` : envoie les changements sur GitHub, qui fabrique la version des testeurs.
 
