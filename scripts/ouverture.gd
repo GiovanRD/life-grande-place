@@ -81,6 +81,9 @@ func _cadrer() -> void:
 	var h := minf(e.y, e.x * 0.5)
 	_film.size = Vector2(h * 2.0, h)
 	_film.position = (e - _film.size) * 0.5
+	var bord := Telephone.marges(e).y
+	_bouton.offset_left = -196.0 - bord
+	_bouton.offset_right = -36.0 - bord
 
 
 func _process(delta: float) -> void:

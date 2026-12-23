@@ -98,6 +98,7 @@ func _ready() -> void:
 	interface.visible = false
 	await _batir(ou)
 	_regler_image()
+	add_child(Telephone.new())
 	_relier_reseau()
 	await _souffler()
 	if "--direct" in o:
@@ -330,7 +331,7 @@ func au_jeu() -> bool:
 
 ## La fenêtre se ferme juste après une partie : les pièces sont quand même gardées.
 func _notification(quoi: int) -> void:
-	if quoi == NOTIFICATION_WM_CLOSE_REQUEST and _a_garder > 0.0:
+	if quoi in [NOTIFICATION_WM_CLOSE_REQUEST, NOTIFICATION_APPLICATION_PAUSED] and _a_garder > 0.0:
 		_garder()
 
 
@@ -396,7 +397,7 @@ func _construire_interface() -> void:
 	carte.destination.connect(func(p: Vector3) -> void: joueur.promener(PackedVector3Array([p]), ""))
 	interface.carte = carte
 	interface.signaler("Des papillons d'or volettent partout : chacun vaut 50 pièces.")
-	interface.signaler("Invitez un habitant ou un ami à danser : bouton Interactions, ou touche F.")
+	interface.signaler("Invitez un habitant ou un ami à danser : bouton Interactions" + ("." if Telephone.est_la() else ", ou touche F."))
 	interface.signaler("Jouez à plusieurs : le bouton aux deux silhouettes, en bas à droite.")
 	interface.signaler("Le Lac au papillon : par l'arche fleurie ou le bouton Promenades.")
 	interface.signaler("Le Casino LIFE : entrée illuminée sur la Grande Place, ou bouton Promenades. Six tables où jouer à plusieurs, et des machines à sous.")
@@ -927,7 +928,7 @@ func _photographier() -> void:
 	var nom := "LIFE " + Time.get_datetime_string_from_system(false, true).replace(":", "-") + ".png"
 	interface.eclair()
 	if im.save_png(dossier.path_join(nom)) == OK:
-		interface.annoncer("Photo gardée dans vos images, dossier « LIFE Grande Place »." if not dossier.begins_with("user") else "Photo gardée par le jeu.")
+		interface.annoncer("Photo gardée dans vos images, dossier « LIFE Grande Place »." if not dossier.begins_with("user") else "Photo gardée : application Fichiers, dossier LIFE.")
 	else:
 		interface.annoncer("La photo n'a pas pu être enregistrée.")
 
@@ -939,6 +940,8 @@ func _regler_image() -> void:
 		Lieu.allege = QUALITES[qualite][1]
 	_lent = 0.0
 	lieu.taille_reflet([256, 208, 160][Lieu.allege])
+	if Telephone.est_la():
+		get_viewport().scaling_3d_scale = Telephone.finesse(Vector2(get_window().size))
 
 
 func _process(delta: float) -> void:

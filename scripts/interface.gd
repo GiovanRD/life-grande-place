@@ -71,15 +71,9 @@ func _ready() -> void:
 
 ## Encoche et coins ronds des téléphones.
 func _ajuster() -> void:
-	if not OS.has_feature("mobile"):
-		return
-	var sur := DisplayServer.get_display_safe_area()
-	var ecran := Vector2(DisplayServer.screen_get_size())
-	var vue := get_viewport().get_visible_rect().size
-	if ecran.x <= 0.0 or ecran.y <= 0.0:
-		return
-	_zone.offset_left = sur.position.x / ecran.x * vue.x
-	_zone.offset_right = -(ecran.x - sur.end.x) / ecran.x * vue.x
+	var m := Telephone.marges(get_viewport().get_visible_rect().size)
+	_zone.offset_left = m.x
+	_zone.offset_right = -m.y
 
 
 ## Un coin de l'écran dont l'intérieur garde les coordonnées du visuel.
@@ -546,7 +540,10 @@ func _ouvrir_promenades() -> void:
 
 
 func _ouvrir_menu() -> void:
-	_ouvrir_liste_haut("Menu", [["reprendre", "Reprendre"], ["personnage", "Changer de personnage"], ["qualite", "Image : " + Jeu.QUALITES[Jeu.qualite][0]], ["son", "Son : " + ("oui" if Jeu.son else "non")], ["retour", "Revenir à l'entrée"], ["film", "Revoir l'introduction"], ["quitter", "Quitter le jeu"]])
+	var choix := [["reprendre", "Reprendre"], ["personnage", "Changer de personnage"], ["qualite", "Image : " + Jeu.QUALITES[Jeu.qualite][0]], ["son", "Son : " + ("oui" if Jeu.son else "non")], ["retour", "Revenir à l'entrée"], ["film", "Revoir l'introduction"]]
+	if not Telephone.est_la():                            # sur un téléphone, on quitte un jeu en balayant l'écran
+		choix.append(["quitter", "Quitter le jeu"])
+	_ouvrir_liste_haut("Menu", choix)
 
 
 func _ouvrir_liste_haut(titre: String, choix: Array) -> void:

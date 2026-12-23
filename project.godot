@@ -11,6 +11,10 @@ config/features=PackedStringArray("4.7", "GL Compatibility")
 boot_splash/bg_color=Color(0.11, 0.05, 0.17, 1)
 boot_splash/show_image=false
 
+[audio]
+
+general/ios/session_category=3
+
 [display]
 
 window/size/viewport_width=1536
@@ -20,6 +24,7 @@ window/size/window_height_override=576
 window/stretch/mode="canvas_items"
 window/stretch/aspect="expand"
 window/handheld/orientation=4
+window/ios/allow_high_refresh_rate=false
 
 [input_devices]
 

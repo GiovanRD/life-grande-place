@@ -12,6 +12,7 @@ extends SceneTree
 ##   avec --lieu theatre en plus : theatre (le lieu, l'orchestre), concert (jouer seul), concert2 (à deux)
 ##   … film --film (en plus de --neuf) : le film d'ouverture, le bouton Passer, le revoir depuis le menu
 ##   … film_entier --film : le film jusqu'au bout, sans sauter d'image, puis l'entrée dans le jeu (deux minutes : -Limite 160)
+##   … telephone --film, -Taille 1280x590 : l'encoche, le clavier et les menus d'un iPhone, imités sur PC
 ##   … palais : entrer au château à pied, par le pont, et en ressortir
 ##   avec --lieu chateau en plus : chateau (le lieu, la carte, les chemins), chateau2 (les pièces, leurs habitants, les
 ##   sièges), trone (la couronne et la cour), trone2 (le même sacre, vu par deux joueurs)
@@ -49,6 +50,7 @@ func _t() -> void:
 		"porte": await _porte()
 		"film": await _film()
 		"film_entier": await _film_entier()
+		"telephone": await _telephone()
 		"palais": await _palais()
 		"chateau": await _chateau()
 		"chateau2": await _visite()
@@ -241,6 +243,83 @@ func _film_entier() -> void:
 	await _attendre(1.2)
 	_verifier(_jeu.accueil != null, "puis le jeu s'ouvre")
 	await _photo("film_jeu")
+
+
+## Tous les boutons visibles tiennent-ils entre les deux marges ? Rend ceux qui dépassent.
+func _hors_marges(n: Node, gauche: float, droite: float) -> Array[String]:
+	var dehors: Array[String] = []
+	for c: Node in n.find_children("*", "BaseButton", true, false) + n.find_children("*", "BoutonRond", true, false) + n.find_children("*", "LineEdit", true, false):
+		var r := (c as Control).get_global_rect()
+		if (c as Control).is_visible_in_tree() and (r.position.x < gauche - 1.0 or r.end.x > droite + 1.0):
+			dehors.append("%s %.0f-%.0f" % [c.get("text") if c.get("text") else c.name, r.position.x, r.end.x])
+	return dehors
+
+
+func _telephone() -> void:
+	const M := 116.0                                       # l'encoche d'un iPhone récent, dans les unités du jeu
+	Telephone.essai = Vector3(M, M, 0)
+	_jeu = (load("res://jeu.tscn") as PackedScene).instantiate()
+	root.add_child(_jeu)
+	await _images(3)
+	var large := root.get_visible_rect().size.x
+	var haut := root.get_visible_rect().size.y
+	_verifier(_jeu._film._bouton.get_global_rect().end.x <= large - M, "le bouton Passer est hors de l'encoche")
+	_jeu._film.passer()
+	await _jeu.pret
+	await _attendre(1.2)
+	_verifier(_hors_marges(_jeu.accueil, M, large - M).is_empty(), "l'écran de choix tient dans l'écran : %s" % [_hors_marges(_jeu.accueil, M, large - M)])
+	await _photo("tel_choix")
+	var champ: LineEdit = _jeu.accueil._champ
+	champ.grab_focus()
+	Telephone.essai.z = haut * 0.55
+	await _attendre(0.9)
+	var bas := champ.get_global_rect().end.y + _jeu.accueil.offset.y
+	_verifier(bas < haut * 0.45 and bas > haut * 0.25, "le nom que l'on écrit reste au-dessus du clavier (%.0f sur %.0f)" % [bas, haut * 0.45])
+	await _photo("tel_choix_clavier")
+	Telephone.essai.z = 0.0
+	champ.release_focus()
+	await _attendre(0.9)
+	_verifier(absf(_jeu.accueil.offset.y) < 1.0, "l'écran redescend quand le clavier se range")
+	_jeu.accueil._valider()
+	await _attendre(1.5)
+	var i := _jeu.interface
+	_verifier(_hors_marges(i, M, large - M).is_empty(), "les boutons du jeu aussi : %s" % [_hors_marges(i, M, large - M)])
+	_verifier(root.scaling_3d_scale == Telephone.finesse(Vector2(root.size)) and is_equal_approx(Telephone.finesse(Vector2(2556, 1179)), 860.0 / 1179.0), "la finesse de l'image s'adapte")
+	await _photo("tel_jeu")
+	i.ecrire()
+	Telephone.essai.z = haut * 0.55
+	await _attendre(0.9)
+	_verifier(i._champ.get_global_rect().end.y + i.offset.y < haut * 0.45, "le message que l'on écrit reste au-dessus du clavier")
+	await _photo("tel_message")
+	var t := InputEventScreenTouch.new()                   # toucher la place range le clavier
+	t.position = Vector2(large * 0.5, 60)
+	t.pressed = true
+	Input.parse_input_event(t)
+	await _images(3)
+	_verifier(not i._champ.has_focus(), "toucher ailleurs range le clavier")
+	t = t.duplicate()
+	t.pressed = false
+	Input.parse_input_event(t)
+	Telephone.essai.z = 0.0
+	await _attendre(0.9)
+	i._ouvrir_salon()
+	await _images(4)
+	var code: LineEdit = i.find_children("*", "LineEdit", true, false).filter(func(n: Node) -> bool: return n != i._champ)[0]
+	code.grab_focus()
+	Telephone.essai.z = haut * 0.55
+	await _attendre(0.9)
+	_verifier(code.get_global_rect().end.y + i.offset.y < haut * 0.45, "le code du salon aussi")
+	await _photo("tel_salon")
+	Telephone.essai.z = 0.0
+	i.fermer()
+	await _attendre(0.9)
+	_verifier(absf(i.offset.y) < 1.0, "tout est redescendu")
+	i._ouvrir_menu()
+	await _images(4)
+	var ecrits := i.find_children("*", "Button", true, false).map(func(b: Node) -> String: return (b as Button).text)
+	_verifier("Reprendre" in ecrits and not "Quitter le jeu" in ecrits, "pas de « Quitter le jeu » sur un téléphone")
+	await _photo("tel_menu")
+	Telephone.essai = Vector3.ZERO
 
 
 ## L'écart entre son dos et la caméra, mesuré à chaque image pendant `duree` secondes.

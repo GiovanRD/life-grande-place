@@ -12,6 +12,7 @@ var _nom: Label
 var _titre: Label
 var _champ: LineEdit
 var _cartes := {}
+var _zone: Control
 
 
 func ouvrir(depart: String, pseudo: String) -> void:
@@ -20,6 +21,9 @@ func ouvrir(depart: String, pseudo: String) -> void:
 	z.set_anchors_preset(Control.PRESET_FULL_RECT)
 	z.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(z)
+	_zone = z
+	get_viewport().size_changed.connect(_ajuster)
+	_ajuster()
 	var haut := _groupe(z, Vector2(0.5, 0))
 	haut.add_child(Cadre.creer(Rect2(-250, 22, 500, 62)))
 	for x: float in [-206.0, 206.0]:
@@ -98,6 +102,13 @@ func ouvrir(depart: String, pseudo: String) -> void:
 		_cartes[q] = c
 		i += 1
 	_montrer()
+
+
+## Encoche et coins ronds des téléphones.
+func _ajuster() -> void:
+	var m := Telephone.marges(get_viewport().get_visible_rect().size)
+	_zone.offset_left = m.x
+	_zone.offset_right = -m.y
 
 
 func _groupe(z: Control, ancre: Vector2) -> Control:

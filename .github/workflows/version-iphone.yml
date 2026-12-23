@@ -1,0 +1,247 @@
+# Fabrique l'application iPhone sur un Mac de GitHub, l'essaie dans un iPhone simulé, puis la pose sur la page
+# « Version iPhone ». Elle n'est pas signée : c'est Sideloadly (ou AltStore) qui la signe avec l'identifiant Apple de
+# chacun, au moment de l'installer.
+name: Version iPhone
+
+on:
+  push:
+    branches: [iphone]
+    paths-ignore:
+      - "**.md"
+  workflow_dispatch:
+
+concurrency:
+  group: version-iphone-${{ github.ref_name }}
+  cancel-in-progress: true
+
+permissions:
+  contents: write
+
+env:
+  GODOT: 4.7.2-stable
+  MODELES: 4.7.2.stable
+  ETIQUETTE: version-iphone
+  IDENTIFIANT: fr.leslife.grandeplace
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  fabriquer:
+    runs-on: macos-26
+    timeout-minutes: 60
+    outputs:
+      simulateur: ${{ steps.simulateur.outputs.puce }}
+    steps:
+      - name: Récupérer le projet (sans les fichiers lourds)
+        uses: actions/checkout@v4
+        with:
+          lfs: false
+
+      - name: Empreinte des fichiers lourds
+        id: lourds
+        run: echo "empreinte=$(git lfs ls-files --long | cut -d ' ' -f1 | sort | shasum -a 256 | cut -c1-16)" >> "$GITHUB_OUTPUT"
+
+      # Le quota mensuel de téléchargement LFS est limité : on garde les fichiers lourds d'une fois sur l'autre.
+      - name: Fichiers lourds déjà téléchargés
+        uses: actions/cache@v4
+        with:
+          path: .git/lfs
+          key: lfs-${{ steps.lourds.outputs.empreinte }}
+          restore-keys: lfs-
+
+      - name: Télécharger les fichiers lourds manquants
+        run: git lfs pull
+
+      - name: Godot déjà téléchargé
+        id: godot
+        uses: actions/cache@v4
+        with:
+          path: ~/godot
+          key: godot-${{ env.GODOT }}-iphone-v1
+
+      - name: Télécharger Godot (site officiel)
+        if: steps.godot.outputs.cache-hit != 'true'
+        run: |
+          base="https://github.com/godotengine/godot/releases/download/$GODOT"
+          mkdir -p ~/godot/modeles /tmp/dl && cd /tmp/dl
+          for f in "Godot_v${GODOT}_macos.universal.zip" "Godot_v${GODOT}_export_templates.tpz" SHA512-SUMS.txt; do
+            curl -fsSL --retry 3 -O "$base/$f"
+          done
+          grep -E "macos.universal.zip|_stable_export_templates.tpz|-stable_export_templates.tpz" SHA512-SUMS.txt | grep -v mono > sommes.txt
+          test "$(wc -l < sommes.txt)" -eq 2
+          shasum -a 512 --check sommes.txt
+          unzip -q "Godot_v${GODOT}_macos.universal.zip" -d ~/godot
+          unzip -q -j "Godot_v${GODOT}_export_templates.tpz" templates/version.txt templates/ios.zip -d ~/godot/modeles
+
+      - name: Installer les modèles d'export
+        run: |
+          mkdir -p ~/"Library/Application Support/Godot/export_templates"
+          ln -s ~/godot/modeles ~/"Library/Application Support/Godot/export_templates/$MODELES"
+          echo "G=$HOME/godot/Godot.app/Contents/MacOS/Godot" >> "$GITHUB_ENV"
+
+      - name: Ressources déjà importées
+        uses: actions/cache@v4
+        with:
+          path: .godot
+          key: import-${{ env.GODOT }}-${{ github.sha }}
+          restore-keys: import-${{ env.GODOT }}-
+
+      - name: Importer les ressources
+        run: |
+          "$G" --headless --path . --import 2>&1 | tee "$RUNNER_TEMP/import.txt" | tail -n 5
+          if grep -E "SCRIPT ERROR|Parse Error|Failed to load script" "$RUNNER_TEMP/import.txt"; then exit 1; fi
+
+      - name: Préparer le projet Xcode
+        run: |
+          mkdir -p ../export_iphone
+          "$G" --headless --path . --export-release "iPhone" ../export_iphone/LIFE.ipa 2>&1 | tee "$RUNNER_TEMP/export.txt" | tail -n 25
+          cd ../export_iphone
+          ls -la
+          test -d LIFE.xcodeproj
+          test -s LIFE.pck
+          # Sous l'icône, il n'y a la place que pour un mot.
+          /usr/libexec/PlistBuddy -c "Set :CFBundleDisplayName LIFE" LIFE/LIFE-Info.plist \
+            || /usr/libexec/PlistBuddy -c "Add :CFBundleDisplayName string LIFE" LIFE/LIFE-Info.plist
+          plutil -p LIFE/LIFE-Info.plist
+
+      - name: Fabriquer l'application
+        run: |
+          cd ../export_iphone
+          xcodebuild -version
+          xcodebuild -project LIFE.xcodeproj -scheme LIFE -configuration Release -sdk iphoneos \
+            -destination 'generic/platform=iOS' -derivedDataPath construction \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" CODE_SIGN_ENTITLEMENTS="" \
+            > "$RUNNER_TEMP/xcode.txt" 2>&1 || { grep -E "error:|Undefined|ld:" "$RUNNER_TEMP/xcode.txt" | head -n 40; tail -n 40 "$RUNNER_TEMP/xcode.txt"; exit 1; }
+          app="construction/Build/Products/Release-iphoneos/LIFE.app"
+          test -s "$app/LIFE" && test -s "$app/LIFE.pck"
+          lipo -archs "$app/LIFE"
+          mkdir -p Payload && cp -R "$app" Payload/
+          zip -q -r "$RUNNER_TEMP/LIFE_Grande_Place_iPhone.ipa" Payload
+          ls -l "$RUNNER_TEMP/LIFE_Grande_Place_iPhone.ipa"
+
+      - name: Pour l'iPhone simulé
+        id: simulateur
+        run: |
+          cd ../export_iphone
+          ls -d LIFE.xcframework/* || true
+          bib=$(ls -d LIFE.xcframework/*simulator* 2>/dev/null | head -n 1)
+          puce=""
+          case "$bib" in *arm64*) puce=arm64 ;; *x86_64*) puce=x86_64 ;; esac
+          if [ -n "$puce" ]; then
+            if xcodebuild -project LIFE.xcodeproj -scheme LIFE -configuration Release -sdk iphonesimulator \
+              -destination 'generic/platform=iOS Simulator' -derivedDataPath simule ARCHS=$puce ONLY_ACTIVE_ARCH=NO \
+              CODE_SIGNING_ALLOWED=NO > "$RUNNER_TEMP/xcode_s.txt" 2>&1; then
+              tar -C simule/Build/Products/Release-iphonesimulator -cf "$RUNNER_TEMP/simule.tar" LIFE.app
+            else
+              tail -n 30 "$RUNNER_TEMP/xcode_s.txt"
+              echo "::warning::L'application ne se fabrique pas pour l'iPhone simulé ($puce) : $(grep -m3 -E 'error:|Undefined|ld:' "$RUNNER_TEMP/xcode_s.txt" | tr '\n' ' ')"
+              puce=""
+            fi
+          fi
+          echo "::notice::iPhone simulé : ${bib:-aucune bibliothèque} -> ${puce:-non}"
+          echo "puce=$puce" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: application
+          path: ${{ runner.temp }}/LIFE_Grande_Place_iPhone.ipa
+          compression-level: 0
+          retention-days: 3
+
+      - uses: actions/upload-artifact@v4
+        if: steps.simulateur.outputs.puce != ''
+        with:
+          name: simule
+          path: ${{ runner.temp }}/simule.tar
+          compression-level: 1
+          retention-days: 1
+
+      # Les journaux de GitHub demandent un compte : l'essentiel d'un échec est aussi noté sur la page de l'essai.
+      - name: En cas d'échec, noter pourquoi
+        if: failure()
+        run: |
+          for f in import export xcode; do
+            [ -s "$RUNNER_TEMP/$f.txt" ] || continue
+            t=$( { grep -E "ERROR|error:|Undefined|ld:|rror " "$RUNNER_TEMP/$f.txt" | head -n 25; echo "…"; tail -n 12 "$RUNNER_TEMP/$f.txt"; } | cut -c1-300 | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')
+            echo "::error title=$f::$t"
+          done
+
+  # Le jeu est lancé dans un iPhone simulé et photographié. Il y tourne très lentement (sans carte graphique) : on vérifie
+  # qu'il démarre et que l'écran est bon, pas sa fluidité.
+  essayer:
+    needs: fabriquer
+    if: needs.fabriquer.outputs.simulateur != ''
+    runs-on: ${{ needs.fabriquer.outputs.simulateur == 'x86_64' && 'macos-26-intel' || 'macos-26' }}
+    timeout-minutes: 40
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: simule
+
+      - name: Allumer l'iPhone simulé
+        run: |
+          tar -xf simule.tar
+          id=$(xcrun simctl list devices available | grep -m1 "iPhone 17 Pro (" | grep -oE "[0-9A-F-]{36}")
+          echo "TEL=$id" >> "$GITHUB_ENV"
+          xcrun simctl boot "$id"
+          xcrun simctl bootstatus "$id" -b | tail -n 2
+          xcrun simctl install "$id" LIFE.app
+
+      - name: Le film, puis le jeu
+        run: |
+          mkdir -p vues
+          xcrun simctl launch --stdout="$PWD/vues/film.txt" --stderr="$PWD/vues/film_e.txt" "$TEL" "$IDENTIFIANT"
+          for s in 1 2 3; do sleep 15; xcrun simctl io "$TEL" screenshot --type=jpeg "vues/film_$s.jpg"; done
+          xcrun simctl terminate "$TEL" "$IDENTIFIANT" || echo "::warning::Le jeu s'était arrêté pendant le film."
+          xcrun simctl launch --stdout="$PWD/vues/jeu.txt" --stderr="$PWD/vues/jeu_e.txt" "$TEL" "$IDENTIFIANT" -- --neuf --direct
+          for s in 1 2 3 4 5 6; do sleep 30; xcrun simctl io "$TEL" screenshot --type=jpeg "vues/jeu_$s.jpg"; done
+          xcrun simctl terminate "$TEL" "$IDENTIFIANT" || echo "::warning::Le jeu s'était arrêté tout seul."
+          cat vues/film.txt vues/film_e.txt vues/jeu.txt vues/jeu_e.txt | grep -E "ERROR|error|SHADER|rror" | sort | uniq -c | head -n 40 > vues/erreurs.txt || true
+          ls -la vues ~/Library/Logs/DiagnosticReports 2>/dev/null || true
+          cp ~/Library/Logs/DiagnosticReports/LIFE* vues/ 2>/dev/null || true
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: vues
+          path: vues
+          retention-days: 7
+
+  publier:
+    needs: [fabriquer, essayer]
+    if: always() && needs.fabriquer.result == 'success'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: application
+      - uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          name: vues
+          path: vues
+      - name: Poser l'application sur la page « Version iPhone »
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          titre="Version iPhone à essayer ($(TZ=Europe/Paris date '+%d/%m/%Y %H:%M'))"
+          cat > notes.md <<'F'
+          Pour l'installer, il faut un ordinateur, un câble et [Sideloadly](https://sideloadly.io). La marche à suivre est dans [docs/IPHONE.md](https://github.com/GiovanRD/life-grande-place/blob/iphone/docs/IPHONE.md).
+
+          Sur Windows, prends plutôt la [dernière version Windows](https://github.com/GiovanRD/life-grande-place/releases/tag/derniere-version).
+          F
+          printf '\nVersion `%s`\n' "${GITHUB_SHA::7}" >> notes.md
+          if gh release view "$ETIQUETTE" > /dev/null 2>&1; then
+            gh api -X PATCH "repos/$GITHUB_REPOSITORY/git/refs/tags/$ETIQUETTE" -f sha="$GITHUB_SHA" -F force=true > /dev/null
+            gh release edit "$ETIQUETTE" --title "$titre" --notes-file notes.md --prerelease --latest=false
+          else
+            gh release create "$ETIQUETTE" --target "$GITHUB_SHA" --title "$titre" --notes-file notes.md --prerelease --latest=false
+          fi
+          gh release upload "$ETIQUETTE" LIFE_Grande_Place_iPhone.ipa --clobber
+          if [ -d vues ]; then
+            zip -q -r essai_simulateur.zip vues
+            gh release upload "$ETIQUETTE" essai_simulateur.zip --clobber
+          fi
