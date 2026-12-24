@@ -47,6 +47,12 @@ func _has_point(p: Vector2) -> bool:
 	return p.distance_to(size * 0.5) <= size.x * 0.54
 
 
+## Le premier doigt arrive deux fois, en souris imitée puis en doigt : un bouton qui répond dès l'appui se déclencherait deux fois.
+func _gui_input(e: InputEvent) -> void:
+	if e is InputEventScreenTouch and action_mode == ACTION_MODE_BUTTON_PRESS and Input.emulate_mouse_from_touch:
+		accept_event()
+
+
 func _input(e: InputEvent) -> void:
 	var t := e as InputEventScreenTouch
 	if t and t.index > 0 and t.pressed and is_visible_in_tree() and not disabled and _has_point(get_global_transform_with_canvas().affine_inverse() * t.position):

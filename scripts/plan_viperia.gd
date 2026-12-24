@@ -29,9 +29,9 @@ const TERRASSE_H := 0.95
 const ARBRE := Vector2(-5.15, 0.25)             # le grand arbre
 const ARBRE_H := 1.05                           # la butte où il pousse
 
-## Passages : la vieille arche qui revient vers le lac, et le portail de Psykoria, contre le mur oublié.
-const PORTE_LAC := Vector2(-3.2, 14.6)
-const PORTE_LAC_LACET := 168.0
+## Passages : la vieille arche qui revient vers la Grande Place, et le portail de Psykoria, contre le mur oublié.
+const PORTE_PLACE := Vector2(-3.2, 14.6)
+const PORTE_PLACE_LACET := 168.0
 const PORTAIL := Vector2(-15.25, -2.30)
 const PORTAIL_H := 1.30
 const PORTAIL_LACET := 128.0                    # le mur regarde de ce côté (degrés)
@@ -233,7 +233,7 @@ static func bandes() -> Array[Dictionary]:
 	r.append({"nom": "gue", "points": PackedVector3Array([Vector3(-0.60, 0.05, 5.6), Vector3(-0.50, 0.0, 4.4), Vector3(-0.42, 0.0, 3.4), Vector3(-0.38, 0.0, 2.5), Vector3(-0.35, 0.0, 1.6)]), "demi": 0.55})
 	r.append({"nom": "clairiere", "points": PackedVector3Array([Vector3(-0.85, 0.05, 8.3)]), "demi": 3.1})
 	r.append({"nom": "sentier", "points": PackedVector3Array([Vector3(-0.60, 0.05, 5.6), Vector3(-0.8, 0.05, 7.0)]), "demi": 0.95})
-	r.append({"nom": "sentier", "points": PackedVector3Array([Vector3(-0.9, 0.05, 9.4), Vector3(-1.9, 0.08, 12.0), Vector3(PORTE_LAC.x, 0.10, PORTE_LAC.y)]), "demi": 0.95})
+	r.append({"nom": "sentier", "points": PackedVector3Array([Vector3(-0.9, 0.05, 9.4), Vector3(-1.9, 0.08, 12.0), Vector3(PORTE_PLACE.x, 0.10, PORTE_PLACE.y)]), "demi": 0.95})
 	var f := arcade_face()
 	var pied := ARCHE + f * 2.05
 	var haut := ARCHE + f * 0.40

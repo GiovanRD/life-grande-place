@@ -17,8 +17,7 @@ func _init() -> void:
 	champ = PlanLac.CAMERA_CHAMP
 	ouverture = Transform3D(Basis.from_euler(Vector3(tangage, 0, 0)), PlanLac.CAMERA_DEPART)
 	a_ouverture = true
-	passages = {"place": Vector4(PlanLac.PORTAIL.x, PlanLac.ALLEE_H, PlanLac.PORTAIL.y, 0.8), "viperia": Vector4(PlanLac.VIPERIA.x, PlanLac.ALLEE_H, PlanLac.VIPERIA.y, 0.7)}
-	arrivees = {"viperia": Vector3(-22.9, 27.0, PlanLac.VIPERIA_LACET - 180.0)}      # dos à l'arche, face au lac
+	passages = {"place": Vector4(PlanLac.PORTAIL.x, PlanLac.ALLEE_H, PlanLac.PORTAIL.y, 0.8)}
 	promenades = PlanLac.PROMENADES
 	var h := PlanLac.PISTE_H
 	pistes = [Vector4(PlanLac.PISTE.x + 1.75, h, PlanLac.PISTE.y - 0.3, 1.65), Vector4(PlanLac.PISTE.x - 1.75, h, PlanLac.PISTE.y + 0.4, 1.65)]
@@ -87,9 +86,6 @@ func _relever_obstacles() -> void:
 		for o in gros:
 			var q := repere * Vector3(o.x, 0, o.y)
 			obstacles.append(Vector3(q.x, q.z, o.z))
-	for x: float in [-1.28, 1.28]:                        # l'arche à la lune
-		var a := deg_to_rad(PlanLac.VIPERIA_LACET)
-		obstacles.append(Vector3(PlanLac.VIPERIA.x + cos(a) * x, PlanLac.VIPERIA.y - sin(a) * x, 0.36))
 
 
 # --- Où l'on marche ----------------------------------------------------------------------------------------------------------
@@ -166,7 +162,6 @@ func _ready() -> void:
 	add_child(eau)
 	_faire_jets()
 	_faire_papillons(PlanLac.PAPILLONS)
-	add_child(LieuDeNuit.fenetre(Transform3D(Basis(Vector3.UP, deg_to_rad(PlanLac.VIPERIA_LACET)), Vector3(PlanLac.VIPERIA.x, PlanLac.ALLEE_H, PlanLac.VIPERIA.y)), "apercu_viperia", Color(0.72, 0.38, 1.0), 1.25))
 	_faire_lumieres()
 	_ecrire_enseignes()
 
@@ -235,10 +230,7 @@ func _creer(nom: String) -> ShaderMaterial:
 		"nenuphar": return _shader("tissu", {"coeur": Color(0.62, 0.66, 0.26), "bord": Color(0.34, 0.42, 0.18), "travers": 0.03, "gain": 0.75, "creux": Color(0.40, 0.42, 0.40)})
 		"feuillage_lac": return _shader("feuillage", {"image": load("res://textures/feuillage_lac.png"), "gain": 0.74, "teinte": Color(0.90, 0.82, 0.86)})
 		"verdure": return _shader("feuillage", {"image": load("res://textures/feuillage_lac.png"), "gain": 1.45, "teinte": Color(0.98, 1.12, 0.62), "brume": 0.45})
-	var de_nuit := LieuDeNuit.creer_de_nuit(nom, _bruit)      # l'arche à la lune vient de la forêt
-	if de_nuit and nom in ["herbes", "feuilles"]:
-		de_nuit.set_shader_parameter("gain", 1.3)
-	return de_nuit if de_nuit else super(nom)
+	return LieuDeNuit.creer_de_nuit(nom, _bruit) if nom.begins_with("champi_") else super(nom)      # ceux du coin de la lune
 
 
 # --- Jets d'eau ---------------------------------------------------------------------------------------------------------------------
@@ -280,7 +272,6 @@ func _faire_lumieres() -> void:
 		h.append([Vector3(8.6 * s, 1.0, -5.0), 2.8, Color(1.0, 0.62, 0.86) * 0.34])
 		h.append([Vector3(8.6 * s, 4.6, -5.0), 2.2, Color(0.80, 0.55, 1.0) * 0.16])
 		h.append([Vector3(10.5 * s, 3.4, 0.6), 1.9, Color(0.80, 0.55, 1.0) * 0.14])
-	h.append([Vector3(PlanLac.VIPERIA.x, 2.1, PlanLac.VIPERIA.y), 2.6, Color(0.70, 0.30, 1.0) * 0.26])
 	for p in PlanLac.PAPILLONS:
 		h.append([(p[0] as Vector3) + Vector3(0, 0, 0.15), p[1] * 0.75, Color(1.0, 0.50, 0.14) * 0.36])
 	for p in PlanLac.PAVILLONS:

@@ -13,9 +13,11 @@ func _init() -> void:
 	tangage = deg_to_rad(Plan.CAMERA_TANGAGE)
 	champ = Plan.CAMERA_CHAMP
 	passages = {"lac": Vector4(Plan.PORTAIL.x, 0, Plan.PORTAIL.y, 0.8), "casino": Vector4(Plan.CASINO.x - 0.29, 0, Plan.CASINO.y - 0.41, 0.9),
-		"theatre": Vector4(Plan.THEATRE.x + 0.14, 0, Plan.THEATRE.y - 0.21, 0.9),
+		"theatre": Vector4(Plan.THEATRE.x + 0.14, 0, Plan.THEATRE.y - 0.21, 0.9), "viperia": Vector4(Plan.VIPERIA.x, 0, Plan.VIPERIA.y, 0.7),
 		"chateau": Vector4(Plan.AXE_PALAIS, Plan.PONT_H, Plan.PONT_Z.x - 1.2, 1.1)}
-	arrivees = {"chateau": Vector3(Plan.AXE_PALAIS, -15.6, 180.0)}      # dos au palais, la fontaine devant soi
+	var sortie := Plan.porte_viperia() * Vector3(0, 0, 3.0)
+	arrivees = {"chateau": Vector3(Plan.AXE_PALAIS, -15.6, 180.0),      # dos au palais, la fontaine devant soi
+		"viperia": Vector3(sortie.x, sortie.z, Plan.VIPERIA.z - 180.0)}      # dos à l'arche à la lune
 	promenades = Plan.PROMENADES
 	for b in Plan.BANCS:
 		bancs.append(Vector4(b.x, b.y, b.z, 0))
@@ -42,6 +44,9 @@ func _relever_obstacles() -> void:
 		obstacles.append(Vector3(a.x, a.y, 0.6 * a.z))
 	for x: float in [-1.0, 1.0]:
 		obstacles.append(Vector3(Plan.PORTAIL.x + 1.55 * x, Plan.PORTAIL.y, 0.4))
+	for x: float in [-1.28, 1.28]:                        # l'arche à la lune
+		var q := Plan.porte_viperia() * Vector3(x, 0, 0)
+		obstacles.append(Vector3(q.x, q.z, 0.36))
 	# L'entrée du casino : murs, colonnes, potelets et lanternes.
 	var base := Transform2D(-deg_to_rad(Plan.CASINO.z), Vector2(Plan.CASINO.x, Plan.CASINO.y))
 	for x: float in [-1.0, 1.0]:
@@ -126,6 +131,7 @@ func _ready() -> void:
 	_faire_sol()
 	_faire_eaux()
 	_faire_papillons(Plan.PAPILLONS)
+	add_child(LieuDeNuit.fenetre(Plan.porte_viperia(), "apercu_viperia", Color(0.72, 0.38, 1.0), 1.25))
 
 
 func _nom_matiere(nom: String, section: String) -> String:
@@ -154,6 +160,12 @@ func _creer(nom: String) -> ShaderMaterial:
 			return _shader("tapis", {"image": load("res://textures/damas.png"), "neon": load("res://textures/neon.png"), "demi": 0.95, "motifs": motifs})
 		"feuillage": return _shader("feuillage", {"image": load("res://textures/feuillage.png")})
 		"feuillage_loin": return _shader("feuillage", {"image": load("res://textures/feuillage.png"), "gain": 1.5, "vent": 0.5, "teinte": Color(0.74, 0.92, 0.62)})
+		"champi_pied", "champi_chapeau", "champi_lames", "feuilles", "fleurs_nuit", "herbes", "pierre_usee", "signe":      # l'arche à la lune vient de la forêt
+			var de_nuit := LieuDeNuit.creer_de_nuit(nom, _bruit)
+			if nom in ["herbes", "feuilles"]:                    # il fait moins sombre ici que là-bas
+				de_nuit.set_shader_parameter("gain", 1.15)
+				de_nuit.set_shader_parameter("teinte", Color(0.80, 1.0, 0.66))
+			return de_nuit
 	return super(nom)
 
 
@@ -253,6 +265,7 @@ func _embruns() -> void:
 	halos.append([Vector3(0, 4.4, 0), 2.2, Color(0.95, 0.45, 0.8) * 0.26])
 	for p: Array in Plan.PAPILLONS:       # chaque papillon d'or rayonne un peu
 		halos.append([(p[0] as Vector3) + Vector3(0, 0, 0.12), p[1] * 0.62, Color(1.0, 0.48, 0.14) * 0.34])
+	halos.append([Vector3(Plan.VIPERIA.x, 2.0, Plan.VIPERIA.y), 2.6, Color(0.70, 0.30, 1.0) * 0.26])
 	for x: float in [17.0, -16.7]:
 		halos.append([Vector3(x, 0.3, Plan.Z_TERRASSE + 1.9), 1.9, Color(0.8, 0.72, 1.0) * 0.28])
 	_faire_halos(halos, AABB(Vector3(-25, -2, -30), Vector3(50, 15, 62)))

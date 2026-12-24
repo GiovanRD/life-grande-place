@@ -27,12 +27,12 @@ func _init() -> void:
 	var face := Vector2(sin(deg_to_rad(PlanViperia.PORTAIL_LACET)), cos(deg_to_rad(PlanViperia.PORTAIL_LACET)))
 	var seuil := PlanViperia.PORTAIL + face * 0.25
 	passages = {
-		"lac": Vector4(PlanViperia.PORTE_LAC.x, 0.10, PlanViperia.PORTE_LAC.y, 0.75),
+		"place": Vector4(PlanViperia.PORTE_PLACE.x, 0.10, PlanViperia.PORTE_PLACE.y, 0.75),
 		"psykoria": Vector4(seuil.x, PlanViperia.PORTAIL_H, seuil.y, 0.80),
 	}
 	var devant := PlanViperia.PORTAIL + face * 2.3
 	arrivees = {
-		"lac": Vector3(PlanViperia.PORTE_LAC.x + 0.45, PlanViperia.PORTE_LAC.y - 2.0, PlanViperia.PORTE_LAC_LACET - 180.0),
+		"place": Vector3(PlanViperia.PORTE_PLACE.x + 0.45, PlanViperia.PORTE_PLACE.y - 2.0, PlanViperia.PORTE_PLACE_LACET - 180.0),
 		"psykoria": Vector3(devant.x, devant.y, PlanViperia.PORTAIL_LACET - 180.0),
 	}
 	promenades = PlanViperia.PROMENADES
@@ -58,7 +58,7 @@ func _relever_obstacles() -> void:
 		var axe := Vector2(cos(deg_to_rad(b.z)), -sin(deg_to_rad(b.z)))
 		for k: float in [-0.55, 0.0, 0.55]:
 			obstacles.append(Vector3(b.x + axe.x * k, b.y + axe.y * k, 0.30))
-	for q: Array in [[PlanViperia.PORTE_LAC, PlanViperia.PORTE_LAC_LACET], [PlanViperia.PORTAIL, PlanViperia.PORTAIL_LACET]]:
+	for q: Array in [[PlanViperia.PORTE_PLACE, PlanViperia.PORTE_PLACE_LACET], [PlanViperia.PORTAIL, PlanViperia.PORTAIL_LACET]]:
 		var axe := Vector2(cos(deg_to_rad(q[1])), -sin(deg_to_rad(q[1])))
 		for k: float in [-1.28, 1.28]:
 			obstacles.append(Vector3((q[0] as Vector2).x + axe.x * k, (q[0] as Vector2).y + axe.y * k, 0.44))
@@ -122,7 +122,7 @@ func _ready() -> void:
 		flammes.append(Vector4(p.x, p.y - float(l[2]) - float(l[1]) * 0.82, p.z, 0.15 * float(l[1])))
 	_faire_flammes(flammes)
 	_faire_lucioles(PlanViperia.lucioles())
-	add_child(fenetre(Transform3D(Basis(Vector3.UP, deg_to_rad(PlanViperia.PORTE_LAC_LACET)), Vector3(PlanViperia.PORTE_LAC.x, 0.10, PlanViperia.PORTE_LAC.y)), "apercu_lac", Color(1.0, 0.56, 0.62)))
+	add_child(fenetre(Transform3D(Basis(Vector3.UP, deg_to_rad(PlanViperia.PORTE_PLACE_LACET)), Vector3(PlanViperia.PORTE_PLACE.x, 0.10, PlanViperia.PORTE_PLACE.y)), "apercu_place", Color(1.0, 0.56, 0.62)))
 	_faire_portail(Transform3D(Basis(Vector3.UP, deg_to_rad(PlanViperia.PORTAIL_LACET)), Vector3(PlanViperia.PORTAIL.x, PlanViperia.PORTAIL_H, PlanViperia.PORTAIL.y)))
 	_faire_lumieres()
 

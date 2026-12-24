@@ -457,7 +457,7 @@ func _construire_interface() -> void:
 	interface.signaler("Le Casino LIFE : entrée illuminée sur la Grande Place, ou bouton Promenades. Six tables où jouer à plusieurs, et des machines à sous.")
 	interface.signaler("Le Théâtre des Ailes : montez sur scène, prenez un instrument et jouez ensemble. Portail aux ailes d'or sur la Grande Place, ou bouton Promenades.")
 	interface.signaler("Le Château LIFE : passez le pont de marbre, au pied du palais, et poussez la visite jusqu'au trône : s'y asseoir, c'est porter la couronne.")
-	interface.signaler("Nouveau : la Forêt de Vipéria ! Au bord du Lac au papillon, passez sous l'arche au croissant de lune, ou bouton Promenades. On y mélange des potions à plusieurs, et leurs effets sont… surprenants.")
+	interface.signaler("Nouveau : la Forêt de Vipéria ! Sur la Grande Place, entre l'arche fleurie et le casino, passez sous l'arche au croissant de lune, ou bouton Promenades. On y mélange des potions à plusieurs, et leurs effets sont… surprenants.")
 	interface.signaler("On dit qu'un passage est caché dans la forêt, contre un vieux mur. Il mènerait à un village dont personne ne donne le chemin.")
 	interface.signaler("Nouveau : on pêche au Lac au papillon ! Quatre pontons, vingt-quatre poissons et quelques trésors. Montez sur un ponton et touchez « Pêcher ici ».")
 	interface.geste_choisi.connect(func(nom: String, duree: float) -> void: _faire(nom, duree))

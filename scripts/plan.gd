@@ -33,7 +33,7 @@ const VIADUC_DROIT: Array[Vector2] = [Vector2(23.6, 13.5), Vector2(23.4, -9.0), 
 const LAMPES: Array[Vector4] = [
 	Vector4(-15.2, 8.7, 7.0, -1), Vector4(-16.1, 9.9, 4.2, 0),
 	Vector4(14.6, 8.4, 7.0, 1), Vector4(16.6, 1.6, 5.0, 0),
-	Vector4(-12.6, 18.6, 5.0, 0), Vector4(12.4, 18.2, 5.0, 0), Vector4(-7.6, 26.0, 7.0, -1), Vector4(7.6, 26.0, 7.0, 1),
+	Vector4(-12.6, 18.6, 5.0, 0), Vector4(12.4, 18.2, 5.0, 0), Vector4(-7.6, 26.0, 7.0, -1), Vector4(7.6, 26.0, 7.0, 0),
 ]
 
 ## Bancs : x, z, orientation (degrés, 0 = regarde vers +Z).
@@ -64,6 +64,9 @@ const CASINO := Vector3(9.55, 23.2, -144.8)
 
 ## Celle du Théâtre des Ailes, en face.
 const THEATRE := Vector3(-9.10, 22.4, 146.0)
+
+## L'arche à la lune, entre l'arche fleurie et le casino : elle mène à la Forêt de Vipéria.
+const VIPERIA := Vector3(5.61, 27.20, -148.8)
 
 ## Le pont de marbre qui mène au Château LIFE, sous le grand arc du palais : hauteur, demi-largeur, et ses deux bouts (z).
 const PONT_H := 0.17
@@ -116,6 +119,11 @@ static func viaduc(points: Array[Vector2], t: float) -> Array[Vector2]:
 	if dehors.x * p.x < 0.0:
 		dehors = -dehors
 	return [p, dehors, d]
+
+
+## Le repère de l'arche à la lune ; +Z regarde le jardin.
+static func porte_viperia() -> Transform3D:
+	return Transform3D(Basis(Vector3.UP, deg_to_rad(VIPERIA.z)), Vector3(VIPERIA.x, 0, VIPERIA.y))
 
 
 ## Rayon du bord de la place dans la direction (x, z).

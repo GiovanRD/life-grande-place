@@ -16,7 +16,7 @@ extends SceneTree
 ##   … palais : entrer au château à pied, par le pont, et en ressortir
 ##   avec --lieu chateau en plus : chateau (le lieu, la carte, les chemins), chateau2 (les pièces, leurs habitants, les
 ##   sièges), trone (la couronne et la cour), trone2 (le même sacre, vu par deux joueurs)
-##   … passages : du lac à la forêt à pied, puis le portail caché, Psykoria, et retour
+##   … passages : de la place à la forêt à pied, puis le portail caché, Psykoria, et retour
 ##   avec --lieu viperia en plus : viperia (le lieu, la carte, les chemins), chaudron (mélanger, le grimoire), sorts (tous les
 ##   effets, un par un), chaudron2 (la même potion, à deux) ; avec --lieu psykoria : psykoria (le village, la cantine)
 ##   avec --lieu lac en plus : peche (un poisson du lancer à la prise, le comptoir, le carnet), peche2 (à deux, le concours)
@@ -180,6 +180,16 @@ func _touche(quelle: Key) -> void:
 		e.pressed = appui
 		Input.parse_input_event(e)
 		await _images(2)
+
+
+## Un vrai appui du doigt au milieu de `c`, comme sur un téléphone.
+func _doigt(c: Control) -> void:
+	for appui in [true, false]:
+		var e := InputEventScreenTouch.new()
+		e.pressed = appui
+		e.position = root.get_final_transform() * (c.get_global_transform_with_canvas() * (c.size * 0.5))
+		Input.parse_input_event(e)
+		await _images(3)
 
 
 func _film() -> void:
@@ -1652,11 +1662,11 @@ func _psykoria() -> void:
 				break
 
 
-## Du lac à la forêt, de la forêt au village caché, et retour : toujours à pied.
+## De la place à la forêt, de la forêt au village caché, et retour : toujours à pied.
 func _passages() -> void:
 	await _lancer(true)
 	var j := _jeu.joueur
-	for etape: Array in [["lac", "viperia"], ["viperia", "psykoria"], ["psykoria", "viperia"], ["viperia", "lac"]]:
+	for etape: Array in [["place", "viperia"], ["viperia", "psykoria"], ["psykoria", "viperia"], ["viperia", "place"]]:
 		if _jeu.lieu.id != etape[0]:
 			_verifier(false, "on est bien dans « %s »" % etape[0])
 			return
@@ -1670,6 +1680,8 @@ func _passages() -> void:
 			de = Vector2(chemin[k].x, chemin[k].z)
 			if de.distance_to(but) > 2.8:
 				break
+		if de.distance_to(but) < 2.0:                           # la place n'a pas de chemin tracé : on part de là où l'on en ressort
+			de = Vector2(_jeu.lieu.arrivees[etape[1]].x, _jeu.lieu.arrivees[etape[1]].y)
 		de = _jeu.lieu.borner(de)
 		j.position = Vector3(de.x, _jeu.lieu.sol(de), de.y)
 		j.lacet = atan2(-(but - de).x, -(but - de).y)
@@ -1680,7 +1692,7 @@ func _passages() -> void:
 		_verifier(await _jusqua(func() -> bool: return _jeu._voyage, 7.0), "de « %s », on passe l'arche" % etape[0])
 		_jeu.interface.manche.valeur = Vector2.ZERO
 		_verifier(await _jusqua(func() -> bool: return _jeu.lieu != null and _jeu.lieu.id == etape[1] and not _jeu._voyage, 25.0), "on arrive dans « %s »" % etape[1])
-		await _attendre(5.4 if etape[1] != "lac" else 1.0)
+		await _attendre(5.4 if etape[1] != "place" else 1.0)
 		_verifier(j.ecart_de_dos() < 0.1, "de dos")
 		await _photo("arrivee_%s_%s" % etape)
 		_verifier(not _jeu._voyage, "on n'est pas renvoyé aussitôt")
@@ -1799,12 +1811,16 @@ func _peche() -> void:
 	_verifier(await _jusqua(func() -> bool: return l.etape == Lutte.Etape.TOUCHE, 7.0), "ça mord")
 	await _attendre(0.35)
 	await _photo("peche_touche")
-	await _touche(KEY_SPACE)
-	_verifier(l.etape == Lutte.Etape.COMBAT, "on ferre")
-	await _attendre(0.5)
+	var coups: Array = []
+	l.tirage.connect(func(resultat: int, _d: int) -> void: coups.append(resultat))
+	await _doigt(e._action)
+	_verifier(l.etape == Lutte.Etape.COMBAT, "on ferre, du doigt")
+	await _doigt(e._action)
+	_verifier(coups.is_empty() and l.fuite == maxf(float(Poissons.TOUS[4]["fuite"]) - l.maitrise * 0.01, 0.5), "l'appui qui ferre ne compte pas pour un coup, même doublé")
+	await _attendre(0.7)
 	await _photo("peche_combat")
-	bord.agir()
-	_verifier(l.dernier >= 0, "un coup compte (%d)" % l.dernier)
+	await _doigt(e._action)
+	_verifier(coups.size() == 1, "un appui du doigt, un seul coup (%s)" % [coups])
 	await _attendre(0.12)
 	await _photo("peche_coup")
 	l.fuite = 0.0

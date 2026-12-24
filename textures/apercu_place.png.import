@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://cuywho5fmanlh"
-path="res://.godot/imported/apercu_lac.png-3fadb9658881170cc0e2611d05f1d10f.ctex"
+uid="uid://4l4yonlog77m"
+path="res://.godot/imported/apercu_place.png-90e4ee7b2327e2a62769325e206915b9.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://textures/apercu_lac.png"
-dest_files=["res://.godot/imported/apercu_lac.png-3fadb9658881170cc0e2611d05f1d10f.ctex"]
+source_file="res://textures/apercu_place.png"
+dest_files=["res://.godot/imported/apercu_place.png-90e4ee7b2327e2a62769325e206915b9.ctex"]
 
 [params]
 

@@ -18,6 +18,7 @@ const VOL := 1.25                          # secondes pour que l'appât touche l
 const ATTENTE_MIN := 1.8
 const ATTENTE_MAX := 5.6
 const PATIENCE: Array[float] = [2.0, 1.8, 1.6, 1.8]          # secondes pour ferrer, selon le rang
+const ELAN := 0.45                         # après avoir ferré, le poisson ne bouge pas encore et un appui de trop ne compte pas
 const PAUSE := 0.55                        # après un coup, le temps de le voir
 const ZONE := 0.135                        # demi-hauteur de la zone verte, sur une jauge de 1
 const PARFAIT := 0.034
@@ -85,7 +86,7 @@ func en_cours() -> bool:
 
 ## Le moment où l'on peut tirer.
 func a_portee() -> bool:
-	return etape == Etape.COMBAT and pause <= 0.0
+	return etape == Etape.COMBAT and pause <= 0.0 and temps >= ELAN
 
 
 func avancer(delta: float) -> void:
@@ -104,6 +105,8 @@ func avancer(delta: float) -> void:
 				trop_tard = true
 				_aller(Etape.PERDU)
 		Etape.COMBAT:
+			if temps < ELAN:
+				return
 			if pause > 0.0:
 				pause -= delta
 				if pause <= 0.0:

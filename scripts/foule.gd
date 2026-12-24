@@ -18,6 +18,7 @@ const PHRASES := {
 		"J'attends mes amis près du banc.",
 		"Avez-vous vu le lac, derrière l'arche fleurie ?",
 		"Le Casino LIFE est juste là, sous l'enseigne dorée.",
+		"Des champignons ont poussé au pied de l'arche à la lune. La forêt de Vipéria n'est pas loin…",
 		"Vous entendez ? On joue au Théâtre des Ailes, de l'autre côté du jardin.",
 		"Les portes du palais sont ouvertes : on peut entrer au château, par le pont de marbre !",
 		"Quelle élégance !",

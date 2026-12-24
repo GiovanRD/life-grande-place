@@ -40,7 +40,7 @@ pour récupérer les images et les modèles).
 | Aller au casino | passer les portes d'or, au fond du jardin de la place | Promenades |
 | Aller au théâtre | passer la porte aux ailes de vitrail, au fond du jardin de la place, en face du casino | Promenades |
 | Entrer au château | passer le pont de marbre, au pied du palais, puis les portes d'or | Promenades |
-| Aller à la Forêt de Vipéria | passer sous l'arche à la lune, au bord du lac, à gauche du pavillon fleuri | Promenades |
+| Aller à la Forêt de Vipéria | passer sous l'arche à la lune, au fond du jardin de la Grande Place, entre l'arche fleurie et le casino | Promenades |
 | Aller à Psykoria | trouver le portail caché dans la forêt, contre un vieux mur | |
 | Rejoindre le chaudron | G quand on est tout près | Interactions, « Rejoindre le chaudron » |
 | Jeter un ingrédient | cliquer dessus | toucher l'ingrédient |

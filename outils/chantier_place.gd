@@ -29,6 +29,29 @@ func batir(atelier: Fabrique) -> void:
 	ChantierTheatre.new().entree(f, Plan.THEATRE)
 	f.section = "entree_chateau"
 	ChantierChateau.new().entree(f, Vector3(Plan.AXE_PALAIS, 0, -21.4))
+	f.section = "entree_viperia"
+	_vers_viperia()
+
+
+## L'arche à la lune : la nuit de Vipéria en déborde, fougères et champignons poussent entre les dalles.
+func _vers_viperia() -> void:
+	f.ombrantes.append("pierre_usee")
+	f.feuilles.append_array(["feuilles", "herbes", "fleurs_nuit"])
+	var alea := RandomNumberGenerator.new()
+	alea.seed = 31
+	var ou := Plan.porte_viperia()
+	ChantierViperia.arche_de_lune(f, ou, alea)
+	f.lampe(ou * Vector3(0, 1.7, 1.1), Color(0.74, 0.50, 1.0) * 2.4, 5.0)      # la lueur de la forêt passe à travers l'arche
+	f.lampe(ou * Vector3(0, 1.7, -1.1), Color(0.74, 0.44, 1.0) * 1.8, 4.0)
+	for k in 30:                # au pied des piliers, devant et derrière ; le passage reste libre
+		var s := 1.0 if k % 2 else -1.0
+		var devant := 1.0 if k % 5 < 3 else -1.0
+		var p := Vector3(s * alea.randf_range(1.02, 1.78), 0, devant * alea.randf_range(0.34, 0.72))
+		var t := alea.randf_range(0.34, 0.62) * (1.15 - 0.35 * absf(p.z))
+		var face := ou.basis * Vector3(0.35 * s, 0.1, devant).normalized() + Vector3(alea.randf_range(-0.5, 0.5), 0, alea.randf_range(-0.5, 0.5))
+		ChantierViperia.carte(f, ou * (p + Vector3(0, t * 0.42, 0)), t, t, ou.basis * Vector3(0, 1, 0.4 * devant), [11, 0, 3, 12, 2][(k / 2) % 5], alea.randf_range(-0.2, 0.2), face, 0.8, alea.randf_range(0.7, 1.2))
+	for q: Array in [[-1.78, 0.62, 0.50], [-1.52, 0.86, 0.32], [1.66, 0.74, 0.44], [1.42, 0.98, 0.27], [-1.20, 0.80, 0.22], [1.80, -0.55, 0.38], [-1.70, -0.60, 0.34]]:
+		ChantierViperia.champignon(f, ou * Vector3(q[0], 0, q[1]), q[2], 0.14 + 0.22 * float(q[2]), alea)
 
 
 # --- Fontaine --------------------------------------------------------------------------------------------------------

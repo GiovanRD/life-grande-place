@@ -59,7 +59,7 @@ func batir(atelier: Fabrique) -> void:
 	f.section = "portail"
 	_mur_oublie()
 	f.section = "porte"
-	arche_de_lune(f, Transform3D(Basis(Vector3.UP, deg_to_rad(PlanViperia.PORTE_LAC_LACET)), Vector3(PlanViperia.PORTE_LAC.x, 0.10, PlanViperia.PORTE_LAC.y)), alea)
+	arche_de_lune(f, Transform3D(Basis(Vector3.UP, deg_to_rad(PlanViperia.PORTE_PLACE_LACET)), Vector3(PlanViperia.PORTE_PLACE.x, 0.10, PlanViperia.PORTE_PLACE.y)), alea)
 	f.section = "curiosites"
 	_pierre_runique()
 	_grimoires()

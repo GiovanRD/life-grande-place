@@ -435,7 +435,12 @@ func _dessiner_passages() -> void:
 		draw_circle(q, 11, Color("2a1236", 0.85), true, -1.0, true)
 		for s: float in [-1.0, 1.0]:
 			draw_colored_polygon(PackedVector2Array([q, q + Vector2(6.5 * s, -6.5), q + Vector2(7.5 * s, 0), q + Vector2(4.5 * s, 5.5)]), Color("ffb0ee"))
-		_ecrire(q + (Vector2(0, 25) if q.y < size.y - 34.0 else (Vector2(0, -15) if lieu.id != "casino" else Vector2(62, 5))), "?" if Lieu.LIEUX[ou].get("cache", "") == lieu.id else Lieu.LIEUX[ou]["nom"], Color("ffd3f5"))      # un lieu caché ne dit pas son nom
+		var nom: String = "?" if Lieu.LIEUX[ou].get("cache", "") == lieu.id else Lieu.LIEUX[ou]["nom"]      # un lieu caché ne dit pas son nom
+		var en_bas := q.y >= size.y - 34.0
+		var ecart := Vector2(0, -15 if en_bas else 25)
+		if (lieu.id == "place" and ou in ["casino", "viperia"]) or (lieu.id == "casino" and en_bas):      # d'autres portes sont tout près : le nom se met à côté
+			ecart = Vector2(16.0 + Cadre.police().get_string_size(nom, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x * 0.5, 5)
+		_ecrire(q + ecart, nom, Color("ffd3f5"))
 
 
 func _dessiner_gens() -> void:
