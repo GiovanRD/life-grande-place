@@ -1,10 +1,10 @@
 class_name Jeu
 extends Node3D
-## Chef d'orchestre : charge un lieu (la Grande Place, le Lac au papillon, le Casino LIFE, la Forêt de Vipéria…) et ses
+## Chef d'orchestre : charge un lieu (la Grande Place, le Lac au papillon, l'Arcade LIFE, la Forêt de Vipéria…) et ses
 ## habitants, ouvre le choix du personnage, puis relie le joueur, ses amis du salon, les danses et l'interface. Le profil (personnage, nom, pièces, réglages) est
 ## gardé dans user://profil.cfg.
 ##
-## Options de test : -- --direct (sans l'écran de choix), --lieu lac, casino, theatre, chateau, viperia ou psykoria, --perso niham, --pseudo Nom, --neuf (n'utilise ni
+## Options de test : -- --direct (sans l'écran de choix), --lieu lac, arcade, theatre, chateau, viperia ou psykoria, --perso niham, --pseudo Nom, --neuf (n'utilise ni
 ## n'écrit le profil), --relais adresse.
 
 signal pret
@@ -29,8 +29,8 @@ var reseau: Reseau
 var amis := {}                             # les autres joueurs du salon : numéro -> JoueurDistant
 var carte := Carte.new()
 var ambiance: Ambiance
-var croupier: Croupier                     # les parties du casino, même quand on n'y est pas
-var casino: AuCasino                       # le joueur au casino ; null ailleurs
+var salle: SalleDeJeux                     # qui joue à quoi à l'arcade, même quand on n'y est pas
+var arcade: AuArcade                       # le joueur à l'arcade ; null ailleurs
 var concert: Concert                       # qui joue de quoi sur la scène du théâtre
 var scene: AuTheatre                       # le joueur au théâtre ; null ailleurs
 var perso := "yuston"
@@ -59,7 +59,7 @@ var _duos := {}                            # numéro -> Duo, pour les danses où
 var _numero := 0
 var _invite := 0                           # l'ami à qui l'on tend la main
 var _invite_par := 0                       # l'ami qui nous tend la main
-var _a_garder := 0.0                       # secondes avant d'écrire le profil : les pièces bougent souvent au casino
+var _a_garder := 0.0                       # secondes avant d'écrire le profil : pièces et tickets bougent souvent
 
 
 func _ready() -> void:
@@ -86,10 +86,10 @@ func _ready() -> void:
 	reseau = Reseau.new()
 	reseau.name = "Reseau"
 	add_child(reseau)
-	croupier = Croupier.new()
-	croupier.reseau = reseau
-	add_child(croupier)
-	croupier.compte.connect(func(n: int, _motif: String, _jeu: String) -> void: gagner(n))
+	salle = SalleDeJeux.new()
+	salle.name = "SalleDeJeux"
+	salle.reseau = reseau
+	add_child(salle)
 	concert = Concert.new()
 	concert.name = "Concert"
 	concert.reseau = reseau
@@ -156,7 +156,7 @@ func _souffler() -> void:
 
 
 func _s_illumine(ou: String) -> String:
-	return {"place": "La Grande Place s'illumine…", "lac": "Le Lac au papillon s'illumine…", "casino": "Le Casino LIFE allume ses lustres…", "theatre": "Le Théâtre des Ailes déploie ses vitraux…", "chateau": "Le Château LIFE ouvre ses portes…",
+	return {"place": "La Grande Place s'illumine…", "lac": "Le Lac au papillon s'illumine…", "arcade": "L'Arcade LIFE allume ses néons…", "theatre": "Le Théâtre des Ailes déploie ses vitraux…", "chateau": "Le Château LIFE ouvre ses portes…",
 		"viperia": "La forêt de Vipéria s'éveille…", "psykoria": "Psykoria ouvre les yeux…"}[ou]
 
 
@@ -206,9 +206,9 @@ func _batir(ou: String) -> void:
 	carte.envol = envol
 	interface.nommer(lieu)
 	ambiance.placer(lieu)
-	if ou == "casino":
-		casino = AuCasino.creer(self)
-		add_child(casino)
+	if ou == "arcade":
+		arcade = AuArcade.creer(self)
+		add_child(arcade)
 	elif ou == "theatre":
 		scene = AuTheatre.creer(self)
 		add_child(scene)
@@ -227,10 +227,10 @@ func _batir(ou: String) -> void:
 
 
 func _quitter_lieu() -> void:
-	if casino:
-		casino.partir()
-		casino.free()
-		casino = null
+	if arcade:
+		arcade.partir()
+		arcade.free()
+		arcade = null
 	if scene:
 		scene.partir()
 		scene.free()
@@ -323,6 +323,7 @@ func _lire() -> void:
 	Recettes.grimoire = clampi(int(f.get_value("joueur", "grimoire", 0)), 0, (1 << Recettes.RECETTES.size()) - 1)
 	film_vu = bool(f.get_value("reglages", "film_vu", false))
 	CarnetDePeche.lire(f)
+	Vitrine.lire(f)
 
 
 func _garder() -> void:
@@ -331,13 +332,14 @@ func _garder() -> void:
 	var f := ConfigFile.new()
 	f.set_value("joueur", "perso", perso)
 	f.set_value("joueur", "pseudo", pseudo)
-	f.set_value("joueur", "pieces", clampi(pieces + croupier.du(), 0, 999999))     # ce qui est sur les tables est encore à lui
+	f.set_value("joueur", "pieces", pieces)
 	f.set_value("joueur", "papillons", attrapes)
 	f.set_value("joueur", "grimoire", Recettes.grimoire)
 	f.set_value("reglages", "qualite", qualite)
 	f.set_value("reglages", "son", son)
 	f.set_value("reglages", "film_vu", film_vu)
 	CarnetDePeche.garder(f)
+	Vitrine.garder(f)
 	f.save(PROFIL)
 
 
@@ -355,20 +357,21 @@ func gagner(n: int) -> void:
 	_a_garder = 1.5
 
 
-## Le carnet de pêche a changé : le profil sera écrit dans un instant.
+## Le carnet de pêche ou les lots ont changé : le profil sera écrit dans un instant.
 func garder_bientot() -> void:
 	_a_garder = 1.5
 
 
-## Ce qu'il peut encore miser : l'hôte n'a peut-être pas fini de compter les dernières mises.
-func disponible() -> int:
-	return pieces - croupier.en_vol
+## La peluche qu'il a choisie sur son épaule, et chez ses amis.
+func porter_un_lot() -> void:
+	joueur.perso.porter(Vitrine.porte)
+	_se_presenter()
 
 
-## Ce qu'on peut faire ici : les tables du casino, la scène du théâtre, le trône, le chaudron, la cantine d'Ajjumma, les pontons de pêche, ou rien (null).
+## Ce qu'on peut faire ici : les jeux de l'arcade, la scène du théâtre, le trône, le chaudron, la cantine d'Ajjumma, les pontons de pêche, ou rien (null).
 func sur_place() -> Node:
-	if casino:
-		return casino
+	if arcade:
+		return arcade
 	if scene:
 		return scene
 	if cour:
@@ -378,7 +381,7 @@ func sur_place() -> Node:
 	return chaudron if chaudron else village
 
 
-## Installé à une table, devant une machine ou à un instrument.
+## Installé devant une borne, à un instrument, au bord du lac…
 func au_jeu() -> bool:
 	return sur_place() != null and sur_place().occupe()
 
@@ -454,10 +457,10 @@ func _construire_interface() -> void:
 	interface.signaler("Invitez un habitant ou un ami à danser : bouton Interactions" + ("." if Telephone.est_la() else ", ou touche F."))
 	interface.signaler("Jouez à plusieurs : le bouton aux deux silhouettes, en bas à droite.")
 	interface.signaler("Le Lac au papillon : par l'arche fleurie ou le bouton Promenades.")
-	interface.signaler("Le Casino LIFE : entrée illuminée sur la Grande Place, ou bouton Promenades. Six tables où jouer à plusieurs, et des machines à sous.")
+	interface.signaler("Nouveau : l'Arcade LIFE ! Entrée illuminée sur la Grande Place, ou bouton Promenades. Quinze jeux : flipper, basket, hockey à deux, pince aux peluches… On y gagne des tickets et des lots.")
 	interface.signaler("Le Théâtre des Ailes : montez sur scène, prenez un instrument et jouez ensemble. Portail aux ailes d'or sur la Grande Place, ou bouton Promenades.")
 	interface.signaler("Le Château LIFE : passez le pont de marbre, au pied du palais, et poussez la visite jusqu'au trône : s'y asseoir, c'est porter la couronne.")
-	interface.signaler("Nouveau : la Forêt de Vipéria ! Sur la Grande Place, entre l'arche fleurie et le casino, passez sous l'arche au croissant de lune, ou bouton Promenades. On y mélange des potions à plusieurs, et leurs effets sont… surprenants.")
+	interface.signaler("Nouveau : la Forêt de Vipéria ! Sur la Grande Place, entre l'arche fleurie et l'arcade, passez sous l'arche au croissant de lune, ou bouton Promenades. On y mélange des potions à plusieurs, et leurs effets sont… surprenants.")
 	interface.signaler("On dit qu'un passage est caché dans la forêt, contre un vieux mur. Il mènerait à un village dont personne ne donne le chemin.")
 	interface.signaler("Nouveau : on pêche au Lac au papillon ! Quatre pontons, vingt-quatre poissons et quelques trésors. Montez sur un ponton et touchez « Pêcher ici ».")
 	interface.geste_choisi.connect(func(nom: String, duree: float) -> void: _faire(nom, duree))
@@ -655,6 +658,14 @@ func _interagir(quoi: String) -> void:
 	if quoi == "pecher":
 		if bord:
 			bord.jouer(true)
+		return
+	if quoi == "comptoir":
+		if arcade and not au_jeu():
+			arcade.aller_au_comptoir()
+		return
+	if quoi.begins_with("borne "):
+		if arcade:
+			arcade.choisir(quoi.get_slice(" ", 1))
 		return
 	if quoi == "bol":
 		if village:
@@ -901,7 +912,7 @@ func _relier_reseau() -> void:
 
 func _se_presenter() -> void:
 	if lieu and pseudo != "":
-		reseau.se_presenter({"pseudo": pseudo, "perso": perso, "lieu": lieu.id})
+		reseau.se_presenter({"pseudo": pseudo, "perso": perso, "lieu": lieu.id, "lot": Lots.TOUS[Vitrine.porte]["id"] if Vitrine.porte >= 0 else ""})
 
 
 ## Ce que les amis doivent savoir de nous, quinze fois par seconde (rien pendant un voyage ou le choix du personnage).

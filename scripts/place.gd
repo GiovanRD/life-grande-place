@@ -12,7 +12,7 @@ func _init() -> void:
 	lacet = deg_to_rad(Plan.CAMERA_LACET)
 	tangage = deg_to_rad(Plan.CAMERA_TANGAGE)
 	champ = Plan.CAMERA_CHAMP
-	passages = {"lac": Vector4(Plan.PORTAIL.x, 0, Plan.PORTAIL.y, 0.8), "casino": Vector4(Plan.CASINO.x - 0.29, 0, Plan.CASINO.y - 0.41, 0.9),
+	passages = {"lac": Vector4(Plan.PORTAIL.x, 0, Plan.PORTAIL.y, 0.8), "arcade": Vector4(Plan.ARCADE.x - 0.29, 0, Plan.ARCADE.y - 0.41, 0.9),
 		"theatre": Vector4(Plan.THEATRE.x + 0.14, 0, Plan.THEATRE.y - 0.21, 0.9), "viperia": Vector4(Plan.VIPERIA.x, 0, Plan.VIPERIA.y, 0.7),
 		"chateau": Vector4(Plan.AXE_PALAIS, Plan.PONT_H, Plan.PONT_Z.x - 1.2, 1.1)}
 	var sortie := Plan.porte_viperia() * Vector3(0, 0, 3.0)
@@ -47,8 +47,8 @@ func _relever_obstacles() -> void:
 	for x: float in [-1.28, 1.28]:                        # l'arche à la lune
 		var q := Plan.porte_viperia() * Vector3(x, 0, 0)
 		obstacles.append(Vector3(q.x, q.z, 0.36))
-	# L'entrée du casino : murs, colonnes, potelets et lanternes.
-	var base := Transform2D(-deg_to_rad(Plan.CASINO.z), Vector2(Plan.CASINO.x, Plan.CASINO.y))
+	# L'entrée de l'arcade : murs, colonnes, potelets et lanternes.
+	var base := Transform2D(-deg_to_rad(Plan.ARCADE.z), Vector2(Plan.ARCADE.x, Plan.ARCADE.y))
 	for x: float in [-1.0, 1.0]:
 		for o: Vector3 in [Vector3(1.62, 0.0, 0.42), Vector3(1.72, 0.42, 0.40), Vector3(1.22, 1.05, 0.12), Vector3(1.22, 2.05, 0.12), Vector3(1.22, 3.05, 0.12), Vector3(1.95, 1.05, 0.22)]:
 			var q := base * Vector2(o.x * x, o.y)

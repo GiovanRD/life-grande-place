@@ -2,7 +2,7 @@ extends SceneTree
 ## Atelier : construit tout le décor, calcule son éclairage et l'enregistre dans decor/ (ou decor_lac/).
 ##   outils\tester.ps1 -Script res://outils/batir.gd [-Suite "palais fontaine sol …"]       # la Grande Place
 ##   outils\tester.ps1 -Script res://outils/batir.gd -Suite "lac [statue barque0 …]"        # le Lac au papillon
-##   outils\tester.ps1 -Script res://outils/batir.gd -Suite "casino [bar salle …]"          # le Casino LIFE
+##   outils\tester.ps1 -Script res://outils/batir.gd -Suite "arcade [lots salle …]"         # l'Arcade LIFE
 ##   outils\tester.ps1 -Script res://outils/batir.gd -Suite "theatre [scene jardin …]"    # le Théâtre des Ailes
 ##   outils\tester.ps1 -Script res://outils/batir.gd -Suite "chateau [trone_murs sol …]"  # le Château LIFE
 ##   outils\tester.ps1 -Script res://outils/batir.gd -Suite "viperia [chaudron sol …]"  # la Forêt de Vipéria
@@ -24,7 +24,7 @@ func _batir() -> void:
 	var t := Time.get_ticks_msec()
 	var choix := Array(OS.get_cmdline_user_args())
 	var place := true
-	for ou: String in ["lac", "casino", "theatre", "chateau", "viperia", "psykoria"]:
+	for ou: String in ["lac", "arcade", "theatre", "chateau", "viperia", "psykoria"]:
 		if choix.has(ou):
 			choix.erase(ou)
 			dossier = "res://decor_%s/" % ou
@@ -39,8 +39,8 @@ func _batir() -> void:
 				DirAccess.remove_absolute(d + ancien)
 	var reperes := {}
 	var f := Fabrique.new()
-	if dossier == "res://decor_casino/":
-		ChantierCasino.new().batir(f)
+	if dossier == "res://decor_arcade/":
+		ChantierArcade.new().batir(f)
 	elif dossier == "res://decor_theatre/":
 		ChantierTheatre.new().batir(f)
 		var luthier := ChantierInstruments.new()

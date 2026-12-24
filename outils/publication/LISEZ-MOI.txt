@@ -16,21 +16,25 @@ Passe sous l'arche fleurie de la place, ou choisis-le dans le bouton Promenades.
 PÊCHER AU LAC
 Monte sur un des quatre pontons, puis touche G (ou Interactions, « Pêcher au bord du lac »). Barnabé te prête une canne et dix appâts.
 - Lance avec Espace (ou le gros bouton). Quand un « ! » apparaît, appuie vite. Plus il y a de « ! », plus le poisson est gros.
-- Puis tire quand le poisson passe dans le vert ; en plein milieu, c'est un coup Parfait. Trois hameçons perdus, et il s'en va.
+- Puis tire quand le poisson passe dans le vert ; en plein milieu, c'est un coup Parfait. Tant que tu tires dans le vert, tu gardes ton appât ; trois hameçons perdus, et il s'en va avec.
 - Au comptoir : cannes et appâts, contre des pièces ou des poissons. Le carnet garde tes prises et tes records.
 - Avec tes amis du salon : chacun sa place sur le ponton, et le concours de la plus belle prise.
 - Pour partir : Échap ou « Ranger la canne ».
 
-LE CASINO LIFE
-Passe les portes d'or au fond du jardin de la place, ou choisis-le dans le bouton Promenades.
-Approche-toi d'une table ou d'une machine à sous, puis touche G (ou le bouton « Jouer… »).
-- Blackjack, roulette, baccara, trois dés, poker, roue de la fortune : tes amis peuvent s'asseoir à la même table.
-- Choisis un jeton, touche une case, puis le bouton doré (ou Espace). « Règles » explique chaque jeu.
-- Pour partir : Échap ou « Quitter la table ».
-On n'y joue que les pièces du jeu, jamais d'argent. À sec ? Les papillons d'or valent 50 pièces.
+L'ARCADE LIFE
+Passe les portes d'or au fond du jardin de la place, ou choisis-la dans le bouton Promenades.
+Approche-toi d'un jeu, puis touche G (ou le bouton « Jouer »). Tout est gratuit, et chaque partie rapporte des tickets.
+- Jeux d'écran : flipper, labyrinthe, pluie d'étoiles, casse-cristaux, chenille, mémoire, danse. Flèches ou ZQSD, et A. Au doigt : directement sur l'écran.
+- Jeux d'adresse : basket, rampe aux lunes, chamboule-tout, fléchettes, bowling. Glisse le doigt vers la cible, ou maintiens A et relâche dans le vert.
+- Tape-champignons : touche-les dès qu'ils sortent, mais pas les hérissons.
+- La pince aux trésors : trois parties offertes, puis dix tickets. Seize lots à trouver ; tu peux en porter un sur l'épaule.
+- Hockey des glaces, au bout de l'allée : il faut être deux. Seul, un habitant veut bien jouer avec toi.
+- Au comptoir, échange tes tickets contre le lot de ton choix.
+- Au-dessus de chaque jeu, un panneau montre les cinq meilleurs scores. Entre amis, ceux de tout le monde s'y inscrivent.
+Pour partir : Échap ou « Quitter ».
 
 LE THÉÂTRE DES AILES
-Passe la porte aux ailes de vitrail au fond du jardin de la place, en face du casino, ou choisis-le dans le bouton Promenades.
+Passe la porte aux ailes de vitrail au fond du jardin de la place, en face de l'arcade, ou choisis-le dans le bouton Promenades.
 Monte sur la scène, approche-toi d'un instrument, puis touche G (ou Interactions, « Jouer d'un instrument… »).
 - Huit instruments : tes amis du même salon en prennent chacun un, les habitants jouent les autres.
 - Improviser : touches Q S D F G H J K, et A Z E R pour les accords. Tout sonne juste.
@@ -46,7 +50,7 @@ Sept pièces à visiter : le grand hall, la salle du trône, le banquet, la bibl
 - Le bouton Carte montre toutes les pièces ; touche un endroit pour y aller à pied.
 
 LA FORÊT DE VIPÉRIA
-Au fond du jardin de la Grande Place, entre l'arche fleurie et le casino, passe sous l'arche à la lune, ou choisis la forêt dans le bouton Promenades.
+Au fond du jardin de la Grande Place, entre l'arche fleurie et l'arcade, passe sous l'arche à la lune, ou choisis la forêt dans le bouton Promenades.
 Approche-toi du chaudron, puis touche G (ou Interactions, « Rejoindre le chaudron »).
 - Jette trois ingrédients : au troisième, ça bout… et tous ceux qui sont autour changent de forme quelques secondes.
 - Tes amis peuvent jeter les leurs dans la même potion. Douze recettes à trouver, 100 pièces chacune ; le grimoire donne des indices.

@@ -1,7 +1,7 @@
 shader_type canvas_item;
 render_mode blend_disabled;
 #include "res://outils/atelier_outils.gdshaderinc"
-// La coupole étoilée du casino, vue à plat : nuit violette et bleue, voie lactée, étoiles.
+// La coupole étoilée de l'arcade, vue à plat : nuit violette et bleue, voie lactée, étoiles.
 void fragment() {
 	vec2 p = UV * 2.0 - 1.0;
 	vec2 per = vec2(64.0);

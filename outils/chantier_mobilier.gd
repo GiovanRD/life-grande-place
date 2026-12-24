@@ -1,5 +1,5 @@
 class_name ChantierMobilier
-extends ChantierCasino
+extends ChantierArcade
 ## Ce qui meuble le Château LIFE : murs habillés, fenêtres, lustres, candélabres, sièges, cheminées, armures, coffres.
 ## Les pièces elles-mêmes sont dans chantier_chateau.gd.
 

@@ -1,6 +1,6 @@
 class_name Lieu
 extends Node3D
-## Un endroit du monde où l'on marche (la Grande Place, le Lac au papillon, le Casino LIFE, le Théâtre des Ailes, le Château LIFE, la Forêt de Vipéria, Psykoria). Le joueur, la foule, la danse et la carte
+## Un endroit du monde où l'on marche (la Grande Place, le Lac au papillon, l'Arcade LIFE, le Théâtre des Ailes, le Château LIFE, la Forêt de Vipéria, Psykoria). Le joueur, la foule, la danse et la carte
 ## lui demandent où est le sol, ce qui arrête les pas, où sont les bancs et par où passer. Un seul lieu est dans la
 ## scène à la fois : Jeu retire l'autre.
 ##
@@ -14,7 +14,7 @@ static var allege := 0
 const LIEUX := {
 	"place": {"nom": "Grande Place", "vers": "vers la Grande Place", "dans": "sur la place", "aller": "Aller à la Grande Place"},
 	"lac": {"nom": "Lac au papillon", "vers": "vers le Lac au papillon", "dans": "au lac", "aller": "Aller au Lac au papillon"},
-	"casino": {"nom": "Casino LIFE", "vers": "vers le Casino LIFE", "dans": "au casino", "aller": "Aller au Casino LIFE"},
+	"arcade": {"nom": "Arcade LIFE", "vers": "vers l'Arcade LIFE", "dans": "à l'arcade", "aller": "Aller à l'Arcade LIFE"},
 	"theatre": {"nom": "Théâtre des Ailes", "vers": "vers le Théâtre des Ailes", "dans": "au théâtre", "aller": "Aller au Théâtre des Ailes"},
 	"chateau": {"nom": "Château LIFE", "vers": "vers le Château LIFE", "dans": "au château", "aller": "Aller au Château LIFE"},
 	"viperia": {"nom": "Forêt de Vipéria", "vers": "vers la Forêt de Vipéria", "dans": "dans la forêt", "aller": "Aller à la Forêt de Vipéria"},
@@ -63,6 +63,8 @@ var reflet_des_gens := 12.0
 ## Hauteur de l'eau (ou du sol) où l'on voit le reflet.
 var niveau_eau := 0.0
 ## Plus de 1 : les gens bougent moins souvent de loin (ici, ils sont nombreux à être proches).
+var fige := false                          # la salle est photographiée (ArretSurImage) : le reflet attend
+var repos_du_reflet := 0                   # quand la caméra ne bouge pas, le reflet n'est refait que toutes les … images ; 0 : pas de repos
 var economie := 1.0
 
 var environnement: Environment
@@ -78,7 +80,7 @@ static func creer(ou: String) -> Lieu:
 	match ou:
 		"lac": return Lac.new()
 		"theatre": return Theatre.new()
-		"casino": return Casino.new()
+		"arcade": return Arcade.new()
 		"chateau": return Chateau.new()
 		"viperia": return Viperia.new()
 		"psykoria": return Psykoria.new()
@@ -218,7 +220,7 @@ func _creer(nom: String) -> ShaderMaterial:
 		"velours_rouge": return _shader("tissu", {"coeur": Color(0.50, 0.075, 0.05), "bord": Color(0.50, 0.075, 0.05), "travers": 0.03, "soie": 0.6, "gain": 0.85})
 		"lumiere": return _shader("verre", {"image": _uni(), "bruit": _bruit, "teinte": Color(1.0, 0.62, 0.30), "force": 1.55, "halo": 0.0})
 		"lueur_ambre": return _shader("verre", {"image": _uni(), "bruit": _bruit, "teinte": Color(1.0, 0.50, 0.18), "force": 0.62, "halo": 0.9, "coeur": Vector2(0.5, 0.75)})
-		"enseigne_casino", "enseigne_bar", "enseigne_theatre", "enseigne_chateau": return _imprime(nom, {"lueur": 1.08, "gain": 0.05})
+		"enseigne_arcade", "enseigne_lots", "enseigne_theatre", "enseigne_chateau": return _imprime(nom, {"lueur": 1.08, "gain": 0.05})
 		"neon": return _shader("neon", {"image": load("res://textures/neon.png")})
 		"lanterne": return _shader("verre", {"image": load("res://textures/lanterne.png"), "bruit": _bruit, "force": 0.95, "coeur": Vector2(0.5, 0.52), "halo": 0.34})
 		# Celles du théâtre servent aussi à son entrée, sur la Grande Place.
@@ -238,8 +240,8 @@ func _creer(nom: String) -> ShaderMaterial:
 		"blason": return _imprime("blason", {"gain": 0.95, "lueur": 0.16, "trou": 1.0})
 		"cierge": return _shader("verre", {"image": _uni(), "bruit": _bruit, "teinte": Color(1.0, 0.86, 0.66), "force": 0.92, "halo": 0.0})
 		"papillon_or": return _shader("neon", {"image": load("res://textures/neon.png")})
-		"exotique": return _shader("feuillage", {"image": load("res://textures/feuillage_casino.png"), "gain": 1.75, "teinte": Color(0.82, 1.0, 0.50), "brume": 0.0})
-		"fleurs": return _shader("feuillage", {"image": load("res://textures/feuillage_casino.png"), "gain": 1.15, "teinte": Color(1.0, 0.92, 1.0), "brume": 0.0})
+		"exotique": return _shader("feuillage", {"image": load("res://textures/feuillage_exotique.png"), "gain": 1.75, "teinte": Color(0.82, 1.0, 0.50), "brume": 0.0})
+		"fleurs": return _shader("feuillage", {"image": load("res://textures/feuillage_exotique.png"), "gain": 1.15, "teinte": Color(1.0, 0.92, 1.0), "brume": 0.0})
 		"seuil": return _shader("seuil", {"image": load("res://textures/seuil.png")})
 	push_error("Matière inconnue : " + nom)
 	return null
@@ -327,9 +329,14 @@ func _faire_reflet() -> void:
 ## La caméra du reflet : la même, retournée sous le sol. (Le sol lit son image tête en bas.)
 func _process(_d: float) -> void:
 	var c := get_viewport().get_camera_3d()
-	if c == null or _camera_reflet == null or Engine.get_process_frames() % [2, 3, 5][allege] != 0:
+	if c == null or _camera_reflet == null or fige:
 		return
 	var t := c.global_transform
+	_immobile = _immobile + 1 if t.is_equal_approx(_vu_de) else 0
+	_vu_de = t
+	var rythme: int = repos_du_reflet if repos_du_reflet > 0 and _immobile > 8 else [2, 3, 5][allege]
+	if Engine.get_process_frames() % rythme != 0:
+		return
 	var avant := -t.basis.z
 	var dessous := Vector3(t.origin.x, minf(2.0 * niveau_eau - t.origin.y, -0.05), t.origin.z)
 	_camera_reflet.look_at_from_position(dessous, dessous + Vector3(avant.x, -avant.y, avant.z), Vector3.UP)
@@ -337,6 +344,10 @@ func _process(_d: float) -> void:
 	_camera_reflet.near = c.near
 	_camera_reflet.far = 170.0
 	reflet.render_target_update_mode = SubViewport.UPDATE_ONCE
+
+
+var _vu_de := Transform3D.IDENTITY
+var _immobile := 0
 
 
 func taille_reflet(hauteur: int) -> void:

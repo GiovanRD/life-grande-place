@@ -1,6 +1,6 @@
 class_name EcranDuJoueur
 extends Control
-## Ce que partagent l'écran d'une table du casino et celui de l'orchestre : une plaque en haut à gauche, un panneau à droite,
+## Ce que partagent les écrans de l'arcade, de l'orchestre et de la pêche : une plaque en haut à gauche, un panneau à droite,
 ## des boutons et des règles à relire. Les positions sont celles du visuel (1536 x 768), accrochées aux bords de l'écran.
 
 const PANNEAU := Rect2(884, 96, 628, 584)

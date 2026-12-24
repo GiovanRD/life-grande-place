@@ -10,7 +10,7 @@ const DESSINS := {
 	"fleche": [256, 1024, 2, false], "icones": [512, 512, 2, true], "piece": [128, 128, 8, true],
 	"statue_haute": [1024, 768, 2, false], "statue_basse": [768, 768, 2, false], "lanterne": [256, 256, 2, false], "feuillage_lac": [1024, 1024, 2, true],
 }
-const VUES: Array[String] = ["place", "lac", "casino", "theatre"]
+const VUES: Array[String] = ["place", "lac", "arcade", "theatre"]
 const PORTRAITS: Array[String] = ["yuston", "niham", "seigneur", "miss_tea"]
 const CALCULS := {
 	"dalles": [2048, 2048], "marbre": [1024, 1024], "roche": [512, 512], "ciel": [4096, 1024],
@@ -31,16 +31,16 @@ func _peindre() -> void:
 	var voulues := OS.get_cmdline_user_args()
 	if voulues.is_empty() or "bruit" in voulues:
 		_bruit()
-	var dessins := DESSINS.merged(PeintreCasino.DESSINS).merged(PeintreTheatre.IMAGES).merged(PeintreChateau.TOILES).merged(PeintreViperia.IMAGES).merged(PeintrePsykoria.IMAGES)
+	var dessins := DESSINS.merged(PeintreArcade.DESSINS).merged(PeintreTheatre.IMAGES).merged(PeintreChateau.TOILES).merged(PeintreViperia.IMAGES).merged(PeintrePsykoria.IMAGES)
 	for nom: String in dessins:
-		if voulues.is_empty() or nom in voulues or ("casino" in voulues and nom in PeintreCasino.DESSINS) or ("theatre" in voulues and nom in PeintreTheatre.IMAGES) or ("chateau" in voulues and nom in PeintreChateau.TOILES) or ("viperia" in voulues and nom in PeintreViperia.IMAGES) or ("psykoria" in voulues and nom in PeintrePsykoria.IMAGES):
+		if voulues.is_empty() or nom in voulues or ("arcade" in voulues and nom in PeintreArcade.DESSINS) or ("theatre" in voulues and nom in PeintreTheatre.IMAGES) or ("chateau" in voulues and nom in PeintreChateau.TOILES) or ("viperia" in voulues and nom in PeintreViperia.IMAGES) or ("psykoria" in voulues and nom in PeintrePsykoria.IMAGES):
 			var d: Array = dessins[nom]
-			var p: Peintre = PeintrePsykoria.new() if nom in PeintrePsykoria.IMAGES else PeintreViperia.new() if nom in PeintreViperia.IMAGES else PeintreChateau.new() if nom in PeintreChateau.TOILES else PeintreTheatre.new() if nom in PeintreTheatre.IMAGES else PeintreCasino.new() if nom in PeintreCasino.DESSINS else (PeintreLac.new() if nom in PeintreLac.SUJETS else Peintre.new())
+			var p: Peintre = PeintrePsykoria.new() if nom in PeintrePsykoria.IMAGES else PeintreViperia.new() if nom in PeintreViperia.IMAGES else PeintreChateau.new() if nom in PeintreChateau.TOILES else PeintreTheatre.new() if nom in PeintreTheatre.IMAGES else PeintreArcade.new() if nom in PeintreArcade.DESSINS else (PeintreLac.new() if nom in PeintreLac.SUJETS else Peintre.new())
 			p.sujet = nom
 			var im := await _photo(p, Vector2i(d[0], d[1]) * d[2], d[3])
 			im.resize(d[0], d[1], Image.INTERPOLATE_LANCZOS)
 			if d[3]:
-				_rendre_opaque(im)
+				_rendre_opaque(im, nom == "pions")
 			_garder(im, nom)
 	for nom: String in CALCULS:
 		if voulues.is_empty() or nom in voulues or ("chateau" in voulues and nom in ["dallage", "parquet", "globe", "marbre_veine"]) or ("viperia" in voulues and nom in ["ciel_viperia", "ecorce", "humus", "pave_ancien", "pierre_usee"]) or ("psykoria" in voulues and nom == "ciel_psykoria"):
@@ -146,7 +146,13 @@ func _garder(im: Image, nom: String) -> void:
 
 
 ## Le fond transparent est noir : on défait le mélange, puis on étale la couleur sous les bords (pas de liseré noir).
-func _rendre_opaque(im: Image) -> void:
+func _rendre_opaque(im: Image, blanc := false) -> void:
+	if blanc:                                          # des pions que le jeu teinte : leurs bords doivent rester de la même couleur
+		for y in im.get_height():
+			for x in im.get_width():
+				var c := im.get_pixel(x, y)
+				if c.a > 0.004 and c.a < 0.996:
+					im.set_pixel(x, y, Color(minf(c.r / c.a, 1.0), minf(c.g / c.a, 1.0), minf(c.b / c.a, 1.0), c.a))
 	im.fix_alpha_edges()
 
 

@@ -221,6 +221,7 @@ func demenager(p: Vector3, lacet: float) -> void:
 	_chez_lacet = lacet
 	_ailleurs = true
 	_pause = 0.0
+	occupe = 0.0
 	_retour.clear()
 
 

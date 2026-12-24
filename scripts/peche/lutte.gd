@@ -4,8 +4,8 @@ extends RefCounted
 ##
 ## On lance, on attend, le poisson mord (« ! ») : il faut ferrer avant que la jauge se vide. Puis le poisson monte et descend
 ## le long d'une jauge ; on tire quand il passe dans la zone verte (Bien) ou en son milieu (Parfait). Chaque coup lui retire des
-## forces. Mais à chaque coup il peut aussi se décrocher : le taux de fuite monte quand on rate, quand on ne tire pas, et un peu
-## avec un coup Bien. Trois hameçons perdus, et il s'en va avec l'appât.
+## forces. Un coup manqué peut décrocher un hameçon : le taux de fuite en dit la chance, et il monte à chaque erreur. Un coup réussi ne
+## décroche jamais rien : qui tire toujours dans le vert prend son poisson et garde son appât. Trois hameçons perdus, et il s'en va avec.
 
 signal passe(etape: int)
 signal tirage(resultat: int, degats: int)
@@ -23,7 +23,7 @@ const PAUSE := 0.55                        # après un coup, le temps de le voir
 const ZONE := 0.135                        # demi-hauteur de la zone verte, sur une jauge de 1
 const PARFAIT := 0.034
 const ALLERS := 4.0                        # sans rien faire pendant quatre allers, le coup est perdu
-const FUITE: Array[float] = [6.0, 2.3, 0.0, 5.0]             # ce qu'ajoute chaque résultat (%), dans l'ordre de Tir
+const FUITE: Array[float] = [15.0, 0.0, -4.0, 12.0]          # ce qu'ajoute chaque résultat (%), dans l'ordre de Tir
 const FUITE_MAX := 80.0
 const HAMECONS := 3
 
@@ -185,9 +185,9 @@ func _resoudre(r: Tir) -> void:
 		parfaits += 1
 	pv = maxi(pv - d, 0)
 	pause = PAUSE
-	fuite = minf(fuite + FUITE[r], FUITE_MAX)
+	fuite = clampf(fuite + FUITE[r], minf(fuite, 2.0), FUITE_MAX)
 	tirage.emit(r, d)
-	if pv > 0 and alea.randf() * 100.0 < fuite:
+	if r in [Tir.RATE, Tir.RIEN] and alea.randf() * 100.0 < fuite:
 		hamecons -= 1
 		decroche.emit(hamecons)
 

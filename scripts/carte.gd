@@ -4,7 +4,7 @@ extends Control
 
 signal destination(p: Vector3)
 
-const ZONES := {"place": Rect2(-27.0, -34.0, 54.0, 68.0), "lac": Rect2(-50.0, -48.0, 100.0, 102.0), "casino": Rect2(-15.0, -28.6, 30.0, 49.6), "theatre": Rect2(-20.0, -14.5, 34.0, 43.0),
+const ZONES := {"place": Rect2(-27.0, -34.0, 54.0, 68.0), "lac": Rect2(-50.0, -48.0, 100.0, 102.0), "arcade": Rect2(-11.6, -15.4, 23.2, 36.7), "theatre": Rect2(-20.0, -14.5, 34.0, 43.0),
 	"chateau": Rect2(-27.5, -48.0, 53.0, 69.0), "viperia": Rect2(-20.0, -17.0, 36.0, 35.0), "psykoria": Rect2(-16.5, -18.5, 33.0, 38.0)}       # mètres montrés (x, z)
 
 var lieu: Lieu
@@ -62,7 +62,7 @@ func _draw() -> void:
 		return
 	match lieu.id:
 		"lac": _dessiner_lac()
-		"casino": _dessiner_casino()
+		"arcade": _dessiner_arcade()
 		"theatre": _dessiner_theatre()
 		"chateau": _dessiner_chateau()
 		"viperia": _dessiner_viperia()
@@ -172,45 +172,45 @@ func _rive(plus: float) -> PackedVector2Array:
 	return p
 
 
-# --- Le Casino LIFE -----------------------------------------------------------------------------------------------------------------------
+# --- L'Arcade LIFE -----------------------------------------------------------------------------------------------------------------------
 
-func _dessiner_casino() -> void:
+func _dessiner_arcade() -> void:
 	var e := _echelle()
 	draw_rect(Rect2(Vector2.ZERO, size), Color("1c1230"))
 	var salle := PackedVector2Array()
-	for i in 96:
-		var q := PlanCasino.ovale(TAU * i / 96.0, PlanCasino.SALLE_A, PlanCasino.SALLE_B)
-		salle.append(_vers(Vector2(q.x, maxf(q.y, PlanCasino.MUR_FOND))))
-	var fond := PlanCasino.MUR_FOND
-	var couloir := PackedVector2Array([_vers(Vector2(-4.6, fond)), _vers(Vector2(4.6, fond)), _vers(Vector2(2.1, PlanCasino.PORTE_Z)), _vers(Vector2(2.1, PlanCasino.COULOIR_Z)), _vers(Vector2(-2.1, PlanCasino.COULOIR_Z)), _vers(Vector2(-2.1, PlanCasino.PORTE_Z))])
-	for p: PackedVector2Array in [couloir, salle]:
-		draw_colored_polygon(p, Color("3b2a4c"))
-		draw_polyline(_ferme(p.duplicate()), Color("e0a24e"), 2.5, true)
-	_rond(PlanCasino.SALON, PlanCasino.SALON_R, Color("3b2a4c"))
-	draw_arc(_vers(PlanCasino.SALON), PlanCasino.SALON_R * e, 0, TAU, 56, Color("e0a24e"), 2.5, true)
-	draw_arc(_vers(PlanCasino.SALON), (PlanCasino.SALON_R - 0.6) * e, PI * 0.70, PI * 2.30, 40, Color("8a2430"), 0.8 * e, true)
-	# Le tapis rouge, de l'arrivée au salon.
-	draw_line(_vers(Vector2(0, 17.4)), _vers(Vector2(0, -17.4)), Color("e0a24e"), (PlanCasino.TAPIS_DEMI * 2.0 + 0.3) * e)
-	draw_line(_vers(Vector2(0, 17.3)), _vers(Vector2(0, -17.3)), Color("8e2230"), PlanCasino.TAPIS_DEMI * 2.0 * e)
-	_rond(PlanCasino.CASCADE, 1.6, Color("7f6cf0"))
+	for q in PlanArcade.contour():
+		salle.append(_vers(q))
+	draw_colored_polygon(salle, Color("3b2a5c"))
+	# Le marbre de l'allée et de l'entrée, bordé de ses rubans de lumière.
+	var allee := Rect2(_vers(Vector2(-PlanArcade.ALLEE, PlanArcade.FOND)), Vector2(PlanArcade.ALLEE * 2.0, PlanArcade.SEUIL - PlanArcade.FOND) * e)
+	draw_rect(allee, Color("171022"))
+	var entree := PackedVector2Array()
+	for q: Vector2 in [Vector2(-PlanArcade.DEMI, PlanArcade.SEUIL), Vector2(PlanArcade.DEMI, PlanArcade.SEUIL)] + Array(PlanArcade.contour().slice(3, 7)):
+		entree.append(_vers(q))
+	draw_colored_polygon(entree, Color("171022"))
+	for x: float in [-1.0, 1.0]:
+		draw_polyline(PackedVector2Array([_vers(Vector2(x * PlanArcade.ALLEE, PlanArcade.FOND)), _vers(Vector2(x * PlanArcade.ALLEE, PlanArcade.SEUIL)), _vers(Vector2(x * PlanArcade.DEMI, PlanArcade.SEUIL))]), Color("ff6ab4") if x < 0.0 else Color("6ac8ff"), 2.0, true)
+	draw_polyline(_ferme(salle.duplicate()), Color("e0a24e"), 2.5, true)
+	draw_line(_vers(Vector2(PlanArcade.CLOISON.y, PlanArcade.CLOISON.x)), _vers(Vector2(PlanArcade.CLOISON.z, PlanArcade.CLOISON.x)), Color("e0a24e"), 2.5, true)
+	draw_line(_vers(Vector2(-PlanArcade.RECORDS_PAS * 1.5, PlanArcade.FOND + 0.25)), _vers(Vector2(PlanArcade.RECORDS_PAS * 1.5, PlanArcade.FOND + 0.25)), Color("ffcf6a"), 0.4 * e)
 	var comptoir := PackedVector2Array()
-	for q in PlanCasino.courbe(PlanCasino.COMPTOIR, 24):
+	for q in PlanArcade.courbe(PlanArcade.COMPTOIR, 24):
 		comptoir.append(_vers(q))
 	draw_polyline(comptoir, Color("ff9a3c"), 0.8 * e, true)
-	for c in PlanCasino.COLONNES:
-		_rond(c, 0.55, Color("e8cfae"))
-	for m in PlanCasino.MACHINES:
-		_rond(Vector2(m.x, m.y), 0.5, Color("c070ff"))
-	for t in PlanCasino.TABLES:
+	for c in PlanArcade.PILIERS:
+		_rond(c, 0.28, Color("e8cfae"))
+	for i in PlanArcade.BORNES.size():
+		var b := PlanArcade.BORNES[i]
+		var c: Vector3 = JeuxArcade.fiche(b[0])["corps"]
+		var t := PlanArcade.borne(i)
 		var p := PackedVector2Array()
-		for i in 32:
-			p.append(_vers(PlanCasino.sur_table(t, PlanCasino.bord_table(t, TAU * i / 32.0))))
-		draw_colored_polygon(p, {"roulette": Color("2f7d52"), "blackjack": Color("2f7d52"), "roue": Color("ffc24e")}.get(t["jeu"], Color("7a3f9c")))
-		draw_polyline(_ferme(p), Color("ffd58c"), 1.6, true)
-	for t in PlanCasino.TABLES:
-		_ecrire(_vers(Vector2(t["x"], t["z"])) + Vector2(0, float(t["b"]) * e + 13.0), t["nom"])
-	_ecrire(_vers(Vector2(7.0, 6.2)), "Bar")
-	_ecrire(_vers(Vector2(7.0, -0.2)), "Machines")
+		for q: Vector2 in [Vector2(-c.x, c.y), Vector2(c.x, c.y), Vector2(c.x, c.z), Vector2(-c.x, c.z)]:
+			var m := t * Vector3(q.x, 0, q.y)
+			p.append(_vers(Vector2(m.x, m.z)))
+		draw_colored_polygon(p, {JeuxArcade.Genre.ECRAN: Color("c070ff"), JeuxArcade.Genre.PINCE: Color("ff7ab8"), JeuxArcade.Genre.HOCKEY: Color("8fd4ff")}.get(JeuxArcade.genre(b[0]), Color("ffb84e")))
+		draw_polyline(_ferme(p), Color("fff0d0"), 1.4, true)
+	for l: Array in [[Vector2(-4.3, 12.2), "Pinces"], [Vector2(5.9, -0.9), "Flippers"], [Vector2(-5.9, 2.5), "Bornes"], [Vector2(6.4, -4.7), "Basket"], [Vector2(6.3, -8.7), "Rampe"], [Vector2(-8.3, 9.6), "Bowling"], [Vector2(-6.6, -2.9), "Fléchettes"], [Vector2(0.0, -11.1), "Danse"], [Vector2(0.0, -7.9), "Hockey"], [Vector2(6.9, 6.2), "Lots"]]:
+		_ecrire(_vers(l[0]), l[1])
 
 
 # --- Le Théâtre des Ailes -----------------------------------------------------------------------------------------------------------------
@@ -438,7 +438,7 @@ func _dessiner_passages() -> void:
 		var nom: String = "?" if Lieu.LIEUX[ou].get("cache", "") == lieu.id else Lieu.LIEUX[ou]["nom"]      # un lieu caché ne dit pas son nom
 		var en_bas := q.y >= size.y - 34.0
 		var ecart := Vector2(0, -15 if en_bas else 25)
-		if (lieu.id == "place" and ou in ["casino", "viperia"]) or (lieu.id == "casino" and en_bas):      # d'autres portes sont tout près : le nom se met à côté
+		if (lieu.id == "place" and ou in ["arcade", "viperia"]) or (lieu.id == "arcade" and en_bas):      # d'autres portes sont tout près : le nom se met à côté
 			ecart = Vector2(16.0 + Cadre.police().get_string_size(nom, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x * 0.5, 5)
 		_ecrire(q + ecart, nom, Color("ffd3f5"))
 

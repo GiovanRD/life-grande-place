@@ -1,5 +1,5 @@
 class_name PeintreTheatre
-extends PeintreCasino
+extends PeintreArcade
 ## Dessine les images du Théâtre des Ailes : la grande aile de vitrail de la scène, le papillon du fond de scène, celui
 ## gravé au bout des bancs, la bannière prune, la grille des lanternes mauresques, les fleurs et le feuillage.
 

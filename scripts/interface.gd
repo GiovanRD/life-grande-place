@@ -15,7 +15,7 @@ signal decision(oui: bool)                    # réponse à une invitation
 signal danse_arretee                          # bouton « Arrêter de danser », ou invitation retirée
 signal salon(quoi: String, valeur: String)    # ouvrir, wifi, rejoindre, quitter
 signal vers_joueur(quoi: String, id: int)     # aller, danser
-signal propose                                # « Jouer… » : la table ou la machine la plus proche
+signal propose                                # « Jouer… » : ce qui est à portée de main
 
 const LARGE := 1536.0
 const HAUT := 768.0
@@ -52,7 +52,7 @@ var _coins: Array[Control] = []
 var _barre: Cadre                            # où l'on écrit
 var _bouton_propose: Button
 var _texte_propose := ""
-var _joue := false                           # installé à une table du casino
+var _joue := false                           # installé à un jeu
 
 
 func _ready() -> void:
@@ -523,6 +523,11 @@ func _ouvrir_interactions() -> void:
 		choix.push_front(["instrument", "Jouer d'un instrument…"])
 	elif lieu.id == "chateau":
 		choix.push_front(["trone", "Monter sur le trône"])
+	elif lieu.id == "arcade":
+		choix.pop_back()
+		choix.push_front(["comptoir", "Voir les lots au comptoir"])
+		choix.push_front(["adresse", "Jeux d'adresse…"])
+		choix.push_front(["bornes", "Jeux d'écran…"])
 	elif lieu.id == "lac":
 		choix.push_front(["pecher", "Pêcher au bord du lac"])
 	elif lieu.id == "viperia":
@@ -535,8 +540,19 @@ func _ouvrir_interactions() -> void:
 				_ouvrir_habitants()
 			elif q == "instrument":
 				_ouvrir_instruments()
+			elif q in ["bornes", "adresse"]:
+				_ouvrir_jeux(q == "bornes")
 			else:
 				interaction.emit(q))
+
+
+## Les jeux de l'arcade : on y va tout seul.
+func _ouvrir_jeux(ecrans: bool) -> void:
+	var choix := []
+	for j: String in JeuxArcade.JEUX:
+		if (JeuxArcade.genre(j) == JeuxArcade.Genre.ECRAN) == ecrans:
+			choix.append(["borne " + j, JeuxArcade.JEUX[j]["nom"]])
+	_ouvrir_liste("Jeux d'écran" if ecrans else "Jeux d'adresse", 150, choix, func(q: String) -> void: interaction.emit(q))
 
 
 func _ouvrir_instruments() -> void:
@@ -797,9 +813,9 @@ func _bouton_du_milieu(texte: String, action: Callable, demi: float) -> Button:
 	return b
 
 
-# --- Au casino (voir AuCasino) ----------------------------------------------------------------------------------------------------------
+# --- Installé à un jeu (voir AuArcade) ----------------------------------------------------------------------------------------------------------
 
-## Propose la table ou la machine la plus proche ; un texte vide retire le bouton.
+## Propose ce qui est à portée de main ; un texte vide retire le bouton.
 func proposer(texte: String) -> void:
 	if is_instance_valid(_bouton_danse):
 		texte = ""
@@ -823,6 +839,15 @@ func a_table(oui: bool) -> void:
 			c.modulate.a = 1.0
 	_barre.offset_right = (866 if oui else 1084) - LARGE
 	_joue = oui
+	faire_place(false, false)
+
+
+## Pendant une partie : range la barre où l'on écrit, et les derniers messages s'ils cachent le jeu.
+func faire_place(barre: bool, messages: bool) -> void:
+	_barre.visible = not barre
+	_journal.visible = not messages
+	if barre and _champ.has_focus():
+		_champ.release_focus()
 
 
 func accueillir(ecran: Control) -> void:

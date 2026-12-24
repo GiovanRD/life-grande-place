@@ -33,8 +33,8 @@ var lacet := 0.0
 var tangage := 0.0
 var recul := RECUL
 var assis := false
-var debout := false                # installé sans siège : une table où l'on joue debout, une machine à sous
-var vue := {}                      # à une table du casino : « oeil » et « cible » de la caméra
+var debout := false                # installé sans siège : une borne de l'arcade, un ponton de pêche
+var vue := {}                      # à une borne : « oeil » et « cible » de la caméra (« fixe » : on ne regarde pas autour)
 
 var grandeur := 1.0                # d'une potion de Vipéria (voir Envoutement) : la caméra suit
 var abaisse := 0.0                 # la même : de combien la caméra descend pour une petite bête (m)
@@ -86,6 +86,7 @@ func incarner(id: String) -> void:
 		perso.free()
 	perso = Personnage.creer(id)
 	add_child(perso)
+	perso.porter(Vitrine.porte)
 	perso.rotation.y = angle
 
 
@@ -140,6 +141,8 @@ func _unhandled_input(e: InputEvent) -> void:
 func _tourner_vue(d: Vector2) -> void:
 	if danse:
 		danse.tourner_vue(d)
+		return
+	if assis and vue.has("fixe"):
 		return
 	if assis and not vue.is_empty():
 		_regard = (_regard - d).clamp(Vector2(-0.8, -0.40), Vector2(0.8, 0.60))
@@ -220,9 +223,9 @@ func se_lever() -> void:
 	_sortie = 0.75
 
 
-# --- À une table du casino (voir AuCasino) -------------------------------------------------------------------------------------------
+# --- Installé quelque part (voir AuArcade, AuBord) -------------------------------------------------------------------------------------------
 
-## Installé à une table ou devant une machine : il ne se déplace plus, jusqu'à ce qu'il se lève.
+## Installé devant une borne, à un instrument ou au bord de l'eau : il ne se déplace plus, jusqu'à ce qu'il se lève.
 ## (La vue du trône est « libre » : on repart en marchant.)
 func a_table() -> bool:
 	return assis and not vue.is_empty() and not vue.has("libre")

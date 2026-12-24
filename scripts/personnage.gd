@@ -24,6 +24,7 @@ var taille := 1.0:                 # d'une potion de Vipéria (voir Envoutement)
 		taille = v
 		scale = Vector3.ONE * v
 var _ombre: MeshInstance3D
+var _peluche: BoneAttachment3D
 
 
 static func creer(qui: String) -> Personnage:
@@ -63,6 +64,35 @@ func haut_de_la_tete() -> Transform3D:
 	var os := squelette.get_bone_global_pose(i)
 	var b := (squelette.global_basis * os.basis * squelette.get_bone_global_rest(i).basis.inverse()).orthonormalized()
 	return Transform3D(b, squelette.global_transform * os.origin + b * Vector3(0, 0.125, -0.005) * taille)
+
+
+## Une peluche de l'arcade assise sur son épaule gauche, tournée vers qui le suit ; -1 : aucune (voir Lots).
+func porter(lot: int) -> void:
+	if is_instance_valid(_peluche):
+		if _peluche.get_meta("lot") == lot:
+			return
+		_peluche.queue_free()
+	_peluche = null
+	if lot < 0 or squelette == null:
+		return
+	var os := squelette.find_bone("mixamorig_Spine2")
+	var bras := squelette.find_bone("mixamorig_LeftArm")
+	if os < 0 or bras < 0:
+		return
+	_peluche = BoneAttachment3D.new()
+	_peluche.bone_name = "mixamorig_Spine2"
+	_peluche.set_meta("lot", lot)
+	squelette.add_child(_peluche)
+	var m := Lots.poser(lot, true)
+	_peluche.add_child(m)
+	# Sa place, au repos, dans le repère du personnage ; elle suit ensuite le dos.
+	var s := Transform3D.IDENTITY
+	var n: Node3D = squelette
+	while n != self:
+		s = n.transform * s
+		n = n.get_parent()
+	var epaule := s * squelette.get_bone_global_rest(bras).origin
+	m.transform = (s * squelette.get_bone_global_rest(os)).affine_inverse() * Transform3D(Basis(Vector3.UP, 3.35).scaled(Vector3.ONE * 0.96), epaule + Vector3(0.015, 0.065, -0.065))
 
 
 ## Le matériau du modèle, avec un liseré doré de contre-jour comme sur le visuel.

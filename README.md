@@ -1,12 +1,12 @@
 # LIFE — Grande Place
 
-Le deuxième jeu de LIFE : la Grande Place au coucher du soleil, le Lac au papillon, le Casino LIFE et le
+Le deuxième jeu de LIFE : la Grande Place au coucher du soleil, le Lac au papillon, l'Arcade LIFE et le
 Théâtre des Ailes, d'après les visuels du dossier `reference/`, le Château LIFE, derrière le palais, la Forêt de Vipéria et,
 bien caché, le village de Psykoria. Il est séparé de `life-jeu` : seuls les modèles 3D des membres en viennent.
 
 ![En haut le visuel, en bas le jeu](reference/comparaison.jpg)
 ![Le lac : en haut le visuel, en bas le jeu](reference/comparaison_lac.jpg)
-![Le casino : en haut le visuel, en bas le jeu](reference/comparaison_casino.jpg)
+![L'Arcade LIFE : l'allée, le hockey, le bowling, le basket, le flipper et leurs panneaux de scores](reference/arcade.jpg)
 ![Le théâtre : en haut le visuel, en bas le jeu](reference/comparaison_theatre.jpg)
 ![Le Château LIFE : l'entrée, la salle du trône, le banquet, la bibliothèque, le trésor et le jardin d'hiver](reference/chateau.jpg)
 ![La Forêt de Vipéria : en haut le visuel, en bas le jeu](reference/comparaison_viperia.jpg)
@@ -37,19 +37,22 @@ pour récupérer les images et les modèles).
 | Pêcher | au lac, monter sur un ponton, puis G | Interactions, « Pêcher au bord du lac » |
 | Lancer, ferrer, tirer | Espace | le gros bouton à l'hameçon |
 | Ranger la canne | Échap | « Ranger la canne » |
-| Aller au casino | passer les portes d'or, au fond du jardin de la place | Promenades |
-| Aller au théâtre | passer la porte aux ailes de vitrail, au fond du jardin de la place, en face du casino | Promenades |
+| Aller à l'arcade | passer les portes d'or, au fond du jardin de la place | Promenades |
+| Aller au théâtre | passer la porte aux ailes de vitrail, au fond du jardin de la place, en face de l'arcade | Promenades |
 | Entrer au château | passer le pont de marbre, au pied du palais, puis les portes d'or | Promenades |
-| Aller à la Forêt de Vipéria | passer sous l'arche à la lune, au fond du jardin de la Grande Place, entre l'arche fleurie et le casino | Promenades |
+| Aller à la Forêt de Vipéria | passer sous l'arche à la lune, au fond du jardin de la Grande Place, entre l'arche fleurie et l'arcade | Promenades |
 | Aller à Psykoria | trouver le portail caché dans la forêt, contre un vieux mur | |
 | Rejoindre le chaudron | G quand on est tout près | Interactions, « Rejoindre le chaudron » |
 | Jeter un ingrédient | cliquer dessus | toucher l'ingrédient |
 | Prendre un bol chez Ajjumma | G devant le comptoir | Interactions |
 | Monter sur le trône | G quand on est tout près | Interactions, « Monter sur le trône » |
 | S'asseoir | C | Interactions, « S'asseoir » |
-| Jouer à une table ou à une machine | G quand on est tout près | bouton « Jouer… » |
-| Lancer (bille, dés, roue, rouleaux) | Espace | bouton doré |
-| Quitter la table | Échap | « Quitter la table » |
+| Jouer à une borne ou à un stand | G quand on est tout près | bouton « Jouer » |
+| Jeux d'écran | flèches ou ZQSD, et A | glisser sur l'écran, ou les boutons |
+| Lancer une balle, une boule, une fléchette | maintenir A (ou Espace), relâcher dans le vert ; ou glisser avec la souris | glisser le doigt vers la cible, ou maintenir A |
+| Flipper | flèches gauche et droite pour les battes, A pour le lanceur | toucher la gauche ou la droite de l'écran |
+| Pince | flèches ou ZQSD, puis A | le manche, puis A |
+| Quitter la borne | Échap | « Quitter » |
 | Jouer d'un instrument | G quand on est tout près, sur la scène | Interactions, « Jouer d'un instrument… » |
 | Improviser | Q S D F G H J K, accords A Z E R | toucher les notes |
 | Jouer un morceau | D F J K | toucher les quatre couloirs |
@@ -88,8 +91,8 @@ se refont avec `alleger.gd`, `greffer.gd`, `visage.gd`, `main.gd`, `tenue.gd` et
 
 Quatre pontons autour du lac, du niveau 1 au niveau 16, et Barnabé, qui prête la première canne. On lance, on attend le « ! »
 (un, deux ou trois selon la taille), on ferre avant que la jauge se vide, puis c'est le combat : le poisson monte et descend, il
-faut tirer quand il passe dans le vert, et mieux encore en plein milieu. À chaque coup il peut se décrocher ; trois hameçons perdus
-et il s'en va avec l'appât.
+faut tirer quand il passe dans le vert, et mieux encore en plein milieu. Un coup réussi ne le décroche jamais et l'appât est gardé ; un coup
+raté peut lui faire lâcher un hameçon, et au troisième il s'en va avec l'appât.
 
 Vingt-quatre poissons et trois trésors, un carnet avec les records, quatorze cannes et trois appâts à acheter ou à échanger contre
 des poissons. À plusieurs, on voit la ligne et les prises des autres, et le salon tient un concours.
@@ -100,18 +103,29 @@ des poissons. À plusieurs, on voit la ligne et les prises des autres, et le sal
 - `pecheur.gd` : la canne, la ligne et les gestes. `modele_poisson.gd` : les poissons en 3D. `rivage.gd` : ce que les amis voient (l'hôte décide).
 - `outils/poissons.gd` : refait les portraits du carnet (`textures/poissons.png`) quand un poisson change.
 
-## Le Casino LIFE
+## L'Arcade LIFE
 
-Blackjack, roulette, baccara, trois dés, poker Texas, roue de la fortune, et des machines à sous. On n'y joue que les
-pièces du jeu : elles ne s'achètent pas et ne valent rien ailleurs. On en gagne en attrapant les papillons d'or.
+Quinze jeux, tous dessinés pour LIFE : flipper, labyrinthe, tir dans l'espace, casse-briques, chenille, mémoire, danse, basket,
+rampe, chamboule-tout, fléchettes, bowling, tape-champignons, pince et hockey. Ils sont gratuits ; chaque partie rapporte des
+tickets selon le score. Les tickets servent à la pince (trois parties offertes, puis dix tickets) et au comptoir, où l'on choisit son
+lot. Rien ne s'achète avec de l'argent, et rien ne se mise.
 
-Plusieurs amis d'un même salon peuvent s'asseoir à la même table (cinq ou six places). Au poker, des habitants complètent
-la table ; on peut les renvoyer. L'hôte tire et paie : les invités n'envoient que leurs choix, et personne ne reçoit les
-cartes cachées des autres. Si le salon se ferme, chacun reprend ce qu'il avait sur la table.
+La salle : une allée de marbre noir sous une voûte étoilée et des arches de néon, des rangées de bornes sur une moquette fluo, et le mur
+des records tout au fond. Au-dessus de chaque jeu, un grand panneau montre ses cinq meilleurs scores ; ils sont gardés d'une fois sur
+l'autre. Pour la pince et le hockey, on compte les lots différents et les victoires.
 
-- `scripts/jeux/regles.gd` : les règles et les gains, sans rien d'autre. `outils/essai_jeux.gd` les vérifie.
-- `partie*.gd` : une table chez l'hôte. `croupier.gd` : le lien entre les tables, le réseau et le joueur.
-- `table_vivante.gd` : cartes, jetons, bille et dés en 3D. `ecran_jeu.gd` : le panneau où l'on mise.
+Avec des amis du même salon : on se voit lancer, les pinces contiennent les mêmes lots chez tous, les scores de chacun
+s'inscrivent sur les mêmes panneaux, et le hockey se joue à deux. Celui dans le camp de qui le palet glisse le fait rebondir ; l'hôte tient le score.
+
+- `scripts/plan_arcade.gd` : où est chaque borne. `scripts/arcade/jeux_arcade.gd` : la fiche de chaque jeu (règles, tickets, caméra).
+- `jeu_ecran.gd` : ce que les jeux d'écran ont en commun ; un fichier par jeu (`flipper.gd`, `glouton.gd`, `meteores.gd`…).
+- `epreuve.gd` : les jeux d'adresse, dans la salle (`panier.gd`, `rampe.gd`, `quilles.gd`…). `pince.gd`, `table_de_hockey.gd`.
+- `au_arcade.gd` : le joueur devant une borne. `ecran_arcade.gd` : les commandes et les cartes. `salle_de_jeux.gd` : ce que l'hôte décide.
+- `calque.gd` : le dessin des jeux d'écran, avec des images toutes prêtes (`textures/pions.png`) : redessiner des ronds à chaque image les
+  faisait ramer. `arret_sur_image.gd` : la salle ne se redessine pas derrière un jeu d'écran.
+- `palmares.gd` : les panneaux de scores, une seule feuille pour toute la salle.
+- `lots.gd` : les seize lots en 3D. `vitrine.gd` : tickets, collection et records, gardés d'une fois sur l'autre. `ecran_vitrine.gd` : le comptoir.
+- `outils/chantier_arcade.gd`, `peintre_arcade.gd` : la salle, les bornes et leurs images. `outils/portraits_lots.gd` : refait `textures/lots.png`.
 
 ## Le Théâtre des Ailes
 
@@ -164,12 +178,12 @@ deux arbres enlacés rendent hommage à Ajju et à Nia.
 
 ## Modifier
 
-- `scripts/plan.gd`, `plan_lac.gd`, `plan_casino.gd`, `plan_theatre.gd`, `plan_chateau.gd`, `plan_viperia.gd`, `plan_psykoria.gd` : où se trouve chaque chose, dans chaque lieu.
-- `scripts/lieu.gd` : ce que les lieux ont en commun ; `place.gd`, `lac.gd`, `casino.gd`, `theatre.gd` et `chateau.gd` : le reste.
+- `scripts/plan.gd`, `plan_lac.gd`, `plan_arcade.gd`, `plan_theatre.gd`, `plan_chateau.gd`, `plan_viperia.gd`, `plan_psykoria.gd` : où se trouve chaque chose, dans chaque lieu.
+- `scripts/lieu.gd` : ce que les lieux ont en commun ; `place.gd`, `lac.gd`, `arcade.gd`, `theatre.gd` et `chateau.gd` : le reste.
 - `outils/` : l'atelier. Il peint les images (`textures.gd`) et construit le décor avec sa lumière (`batir.gd`).
-  Après un changement dans le plan ou un chantier : `outils\tester.ps1 -Script res://outils/batir.gd` (`-Suite "lac"`, `"casino"`, `"theatre"`, `"chateau"`, `"viperia"` ou `"psykoria"` pour les autres lieux).
-- `outils/cycle.ps1` : refait ce qu'on demande, photographie, et compare au visuel (`-Lac`, `-Casino`, `-Theatre`, `-Chateau`, `-Viperia`, `-Psykoria`).
-- `outils/essai.gd` : essaie le jeu par parties (`ecrans`, `place`, `lac`, `peche`, `danse`, `salon`, `amis`, `relais`, et celles du casino, du théâtre, du château et de la forêt, listées en tête du fichier) et compte les défauts.
+  Après un changement dans le plan ou un chantier : `outils\tester.ps1 -Script res://outils/batir.gd` (`-Suite "lac"`, `"arcade"`, `"theatre"`, `"chateau"`, `"viperia"` ou `"psykoria"` pour les autres lieux).
+- `outils/cycle.ps1` : refait ce qu'on demande, photographie, et compare au visuel (`-Lac`, `-Arcade`, `-Theatre`, `-Chateau`, `-Viperia`, `-Psykoria`).
+- `outils/essai.gd` : essaie le jeu par parties (`ecrans`, `place`, `lac`, `peche`, `danse`, `salon`, `amis`, `relais`, et celles de l'arcade, du théâtre, du château et de la forêt, listées en tête du fichier) et compte les défauts.
 - `outils/studio.gd` : photographie un personnage ou un couple seul ; `outils/mains.gd` : mesure la danse (mains, pieds).
 - `outils/publier.ps1` : envoie les changements sur GitHub, qui fabrique la version des testeurs.
 

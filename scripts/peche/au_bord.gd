@@ -15,6 +15,7 @@ var coin := -1                             # le ponton où il est, ou vers leque
 var place := 0
 var installe := false
 var lutte := Lutte.new()
+var _appui := 0                             # l'heure du dernier appui sur le grand bouton
 var pecheur: Pecheur                       # sa canne et ses gestes
 
 var _amis := {}                            # numéro -> Pecheur
@@ -232,15 +233,23 @@ func quitter() -> void:
 func agir() -> void:
 	if not installe:
 		return
+	var maintenant := Time.get_ticks_msec()
 	match lutte.etape:
 		Lutte.Etape.REPOS:
 			lancer()
 		Lutte.Etape.TOUCHE, Lutte.Etape.COMBAT:
 			lutte.agir()
-		Lutte.Etape.PRISE:
-			if lutte.temps > 1.0:
-				lutte.finir()
-				lancer()
+		Lutte.Etape.PRISE:                                     # les derniers coups de poignet ne relancent pas la ligne sans le vouloir
+			if lutte.temps > 1.2 and maintenant - _appui > 600:
+				relancer()
+	_appui = maintenant
+
+
+## Une prise vient d'être montrée : on repart aussitôt.
+func relancer() -> void:
+	if lutte.etape == Lutte.Etape.PRISE:
+		lutte.finir()
+		lancer()
 
 
 func lancer() -> void:
@@ -408,7 +417,7 @@ func vendre(rang: int, combien: int) -> void:
 
 func _servi() -> void:
 	jeu.garder_bientot()
-	jeu.ambiance.bruit("jeton", -4.0)
+	jeu.ambiance.bruit("piece", -4.0)
 	_rafraichir()
 
 

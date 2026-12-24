@@ -6,9 +6,12 @@ extends SceneTree
 ##   … danse : inviter un habitant, la valse, s'arrêter         … salon : deux jeux qui se rejoignent et dansent
 ##   … relais : la même chose, par le vrai relais d'Internet
 ##   … amis : danser avec un habitant devant un ami, partir en pleine danse, passer sous l'arche
-##   … casino : y entrer par la place, un tour de blackjack
+##   … arcade : y entrer par la place, la carte, le chemin de chaque borne
 ##   … porte : aller au théâtre à pied, y danser en mesure, y choisir un instrument de loin
-##   avec --lieu casino en plus : tirages (roulette, roue), tirages2 (baccara, dés), poker, machine, casino2 et poker2 (à deux)
+##   avec --lieu arcade en plus : bornes (les jeux d'écran), adresse (les lancers), suivis si l'on veut du nom des jeux ; pince (et
+##   le comptoir), hockey, arcade2 et hockey2 (à deux) ;
+##   tel_arcade, -Taille 1280x590 : les bornes sur un iPhone, avec son encoche ;
+##   fluide [jeux] : la durée des images pendant chaque jeu
 ##   avec --lieu theatre en plus : theatre (le lieu, l'orchestre), concert (jouer seul), concert2 (à deux)
 ##   … film --film (en plus de --neuf) : le film d'ouverture, le bouton Passer, le revoir depuis le menu
 ##   … film_entier --film : le film jusqu'au bout, sans sauter d'image, puis l'entrée dans le jeu (deux minutes : -Limite 160)
@@ -43,13 +46,16 @@ func _t() -> void:
 		"salon": await _salon(false)
 		"amis": await _amis()
 		"relais": await _salon(true)
-		"casino": await _casino()
-		"casino2": await _casino_a_deux(false)
-		"poker2": await _casino_a_deux(true)
-		"tirages": await _tirages(["roulette", "roue"])
-		"tirages2": await _tirages(["baccara", "des"])
-		"poker": await _poker()
-		"machine": await _machine()
+		"arcade": await _arcade()
+		"bornes": await _bornes()
+		"adresse": await _adresse()
+		"pince": await _pince()
+		"hockey": await _hockey()
+		"tel_arcade": await _telephone_arcade()
+		"fluide": await _fluide()
+		"pese": await _pese()
+		"arcade2": await _arcade_a_deux()
+		"hockey2": await _hockey_a_deux()
 		"theatre": await _theatre()
 		"porte": await _porte()
 		"film": await _film()
@@ -706,168 +712,589 @@ func _amis() -> void:
 		await _attendre(0.8)
 
 
-# --- Le casino --------------------------------------------------------------------------------------------------------------------------
+# --- L'arcade ------------------------------------------------------------------------------------------------------------------------------
 
-func _au_casino() -> AuCasino:
-	return _jeu.casino
-
-
-## S'installe à une table et vérifie qu'on y est vraiment.
-func _s_attabler(quel: String) -> void:
-	var t := PlanCasino.table(quel)
-	var q := PlanCasino.autour(t, float(t["places"][2]), 1.5)
-	_jeu.joueur.position = Vector3(q.x, 0, q.y)
-	await _attendre(0.3)
-	_verifier(_au_casino()._choix == quel, "près de la table, le jeu propose : " + quel)
-	_au_casino().jouer()
-	_verifier(await _jusqua(func() -> bool: return _jeu.joueur.a_table() and _au_casino().installe, 8.0), "il s'installe")
-	if quel == "poker":
-		await _attendre(1.2)
-		await _photo("casino_poker_cave")
-		_au_casino().demander_place(500)
-	_verifier(await _jusqua(func() -> bool: return _jeu.croupier.ma_place(quel) >= 0, 2.0), "il a sa place")
-	await _attendre(1.3)
+## Les jeux nommés à la fin de la ligne de commande, ou tous ceux-là.
+func _demandes(tous: Array) -> Array:
+	var o := Array(OS.get_cmdline_user_args())
+	var r := tous.filter(func(q: String) -> bool: return q in o)
+	return r if not r.is_empty() else tous
 
 
-func _miser(quel: String, cases: Array, valeur := 50) -> void:
-	_au_casino().ecran._valeur = valeur
-	for c: int in cases:
-		_au_casino().ecran._miser(c)
+## Un doigt posé en `de`, qui glisse jusqu'en `a` en `duree` secondes, puis se lève. Places sur l'image du jeu (1536 x 768).
+func _glisser(de: Vector2, a: Vector2, duree: float) -> void:
+	var t := root.get_final_transform()
+	var e := InputEventScreenTouch.new()
+	e.index = 1
+	e.pressed = true
+	e.position = t * de
+	Input.parse_input_event(e)
+	var debut := Time.get_ticks_msec()
+	var ici := de
+	while true:
+		await process_frame
+		var k := minf((Time.get_ticks_msec() - debut) / 1000.0 / duree, 1.0)
+		var d := InputEventScreenDrag.new()
+		d.index = 1
+		d.position = t * de.lerp(a, k)
+		d.relative = t.basis_xform(de.lerp(a, k) - ici)
+		ici = de.lerp(a, k)
+		Input.parse_input_event(d)
+		if k >= 1.0:
+			break
+	e = InputEventScreenTouch.new()
+	e.index = 1
+	e.pressed = false
+	e.position = t * a
+	Input.parse_input_event(e)
+	await _images(2)
+
+
+## La touche marquée A, sur un clavier français.
+func _touche_a(enfoncee: bool) -> void:
+	var e := InputEventKey.new()
+	e.keycode = KEY_A
+	e.physical_keycode = KEY_Q
+	e.pressed = enfoncee
+	Input.parse_input_event(e)
+	await process_frame
+
+
+func _ecran_arcade() -> EcranArcade:
+	return _jeu.arcade.ecran as EcranArcade
+
+
+## S'installe devant la première borne libre de ce jeu, en arrivant d'un pas derrière.
+func _a_la_borne(quoi: String) -> void:
+	for b in PlanArcade.BORNES.size():
+		if PlanArcade.BORNES[b][0] == quoi and _jeu.arcade._libre(b) >= 0:
+			var k := _jeu.arcade._libre(b)
+			var p := JeuxArcade.place(b, k)
+			var a := JeuxArcade.angle(b, k)
+			_jeu.joueur.position = p - Vector3(sin(a), 0, cos(a)) * 0.7
+			await _attendre(0.35)
+			var propose := _jeu.arcade._plus_proche(AuArcade.PROCHE)
+			_verifier(propose[0] >= 0 and PlanArcade.BORNES[propose[0]][0] == quoi, "près de la borne, le jeu propose : " + quoi)
+			_jeu.arcade.jouer()
+			break
+	_verifier(await _jusqua(func() -> bool: return _jeu.arcade.installe, 6.0) and _ecran_arcade() != null, "il s'installe : " + quoi)
+	await _attendre(0.9)
+
+
+func _quitter_la_borne() -> void:
+	_jeu.arcade.quitter()
 	await _attendre(0.5)
+	_verifier(not _jeu.joueur.assis and _jeu.interface._coins[0].visible, "il s'en va, les boutons reviennent")
 
 
-## Le jeu, de la place jusqu'aux portes d'or ; puis un tour de blackjack.
-func _casino() -> void:
+## De la place jusqu'à l'arcade, la salle, sa carte, et le chemin de chaque borne.
+func _arcade() -> void:
 	await _lancer(true)
-	var z: Vector4 = _jeu.lieu.passages["casino"]
+	var z: Vector4 = _jeu.lieu.passages["arcade"]
 	_jeu.joueur.position = Vector3(6.5, 0, 18.5)
 	await _attendre(0.5)
 	_jeu.joueur.promener(PackedVector3Array([Vector3(z.x, z.y, z.z)]), "")
-	_verifier(await _jusqua(func() -> bool: return _jeu.lieu != null and _jeu.lieu.id == "casino" and not _jeu._voyage, 16.0), "on entre au casino par la Grande Place")
-	await _attendre(6.0)
-	await _photo("casino_arrivee")
-	await _poids("casino")
+	_verifier(await _jusqua(func() -> bool: return _jeu.lieu != null and _jeu.lieu.id == "arcade" and not _jeu._voyage, 16.0), "on entre à l'arcade par la Grande Place")
+	await _attendre(5.0)
+	await _photo("arcade_arrivee")
+	await _poids("arcade")
 	_jeu.interface._ouvrir_carte()
 	await _attendre(0.4)
-	await _photo("casino_carte")
+	await _photo("arcade_carte")
 	_jeu.interface.fermer()
-	await _s_attabler("blackjack")
-	var avant := _jeu.pieces
-	await _miser("blackjack", [0, 0], 100)
-	_verifier(_jeu.pieces == avant - 200, "la mise est retirée")
-	await _photo("casino_blackjack_mise")
-	_au_casino().ecran.action_principale()
-	await _attendre(2.6)
-	await _photo("casino_blackjack")
-	var e := func() -> Dictionary: return _jeu.croupier.etats["blackjack"]
-	if e.call()["phase"] == PartieBlackjack.TOURS and Regles.points_21(e.call()["places"][_jeu.croupier.ma_place("blackjack")]["mains"][0]["c"]).x < 12:
-		_au_casino().ecran._decider("tirer")
-		await _attendre(0.8)
-	_au_casino().ecran._decider("rester")
-	_verifier(await _jusqua(func() -> bool: return e.call()["phase"] == PartieBlackjack.RESULTAT, 9.0), "la banque joue, puis paie")
-	await _attendre(0.9)
-	await _photo("casino_blackjack_fin")
-	var p: Dictionary = e.call()["places"][_jeu.croupier.ma_place("blackjack")]
-	_verifier(_jeu.pieces == avant - 200 + int(p["gain"]), "les pièces sont justes : gain %d" % p["gain"])
-	_au_casino().ecran._montrer_aide()
+	_jeu.interface._ouvrir_interactions()
 	await _attendre(0.3)
-	await _photo("casino_regles")
-	var regles := _au_casino().ecran._aide.find_child("Regles", true, false) as Label
-	for quel: String in EcranJeu.REGLES:
-		regles.text = EcranJeu.REGLES[quel]
-		await _images(2)
-		_verifier(regles.size.x <= 568.5 and regles.get_minimum_size().y <= 430.0, "les règles tiennent dans le panneau : %s (%d x %d)" % [quel, regles.size.x, regles.get_minimum_size().y])
-	_au_casino().quitter()
-	await _attendre(1.2)
-	_verifier(not _jeu.joueur.assis and _jeu.interface._coins[0].visible and _jeu.croupier.ma_table() == "", "il se lève, les boutons reviennent")
-	await _photo("casino_leve")
-
-
-## Un tour de chacun de ces jeux.
-func _tirages(jeux: Array) -> void:
-	await _lancer(true)
-	for quel: String in jeux:
-		await _s_attabler(quel)
-		var avant := _jeu.pieces
-		var cases: Array = {"roulette": [Regles.ROUGE, 17, 20, Regles.DOUZAINE], "baccara": [Regles.JOUEUR, Regles.EGALITE], "des": [Regles.PETIT, Regles.TOTAL + 6, Regles.FACE + 2], "roue": [0, 2]}[quel]
-		await _miser(quel, cases)
-		_verifier(_jeu.pieces == avant - 50 * cases.size(), "les mises sont retirées")
-		await _photo("casino_%s_mise" % quel)
-		_au_casino().ecran.action_principale()
-		var e := func() -> Dictionary: return _jeu.croupier.etats[quel]
-		_verifier(await _jusqua(func() -> bool: return e.call()["phase"] == PartieTirage.TIRAGE, 1.0), "le tirage commence")
-		await _attendre(float(PartieTirage.DUREES[quel]) * 0.45)
-		await _photo("casino_%s_tirage" % quel)
-		_verifier(await _jusqua(func() -> bool: return e.call()["phase"] == PartieTirage.RESULTAT, 7.0), "le résultat tombe")
-		await _attendre(0.9)
-		await _photo("casino_%s_fin" % quel)
-		print("        ", EcranJeu.resultat(quel, e.call()["tirage"]))
-		_verifier(_jeu.pieces == avant - 50 * cases.size() + int(e.call()["places"][_jeu.croupier.ma_place(quel)]["gain"]), "les pièces sont justes")
-		_au_casino().quitter()
-		await _attendre(1.0)
-
-
-func _poker() -> void:
-	await _lancer(true)
-	var avant := _jeu.pieces
-	await _s_attabler("poker")
-	_verifier(_jeu.pieces == avant - 500, "la cave est retirée")
-	var e := func() -> Dictionary: return _jeu.croupier.etats["poker"]
-	_verifier(await _jusqua(func() -> bool: return e.call()["phase"] == PartiePoker.PREFLOP, 8.0), "la main commence, avec des habitants")
-	await _attendre(2.2)
-	await _photo("casino_poker")
-	var fin := Time.get_ticks_msec() + 38000
-	var pris := false
-	while e.call()["phase"] != PartiePoker.ABATTAGE and Time.get_ticks_msec() < fin:
-		if e.call()["tour"] == _jeu.croupier.ma_place("poker"):
-			_au_casino().ecran._decider("suivre")
-		if not pris and (e.call()["tableau"] as Array).size() >= 3:
-			pris = true
-			await _attendre(1.2)
-			await _photo("casino_poker_flop")
-		await _attendre(0.25)
-	_verifier(e.call()["phase"] == PartiePoker.ABATTAGE, "la main va jusqu'à l'abattage")
-	await _attendre(1.0)
-	await _photo("casino_poker_fin")
-	var pile: int = e.call()["places"][_jeu.croupier.ma_place("poker")]["pile"]
-	_au_casino().quitter()
-	await _attendre(0.6)
-	_verifier(_jeu.pieces == avant - 500 + pile, "il repart avec sa cave : %d" % pile)
-
-
-func _machine() -> void:
-	await _lancer(true)
-	for i in (4 if not "court" in OS.get_cmdline_user_args() else 1):
-		_au_casino().aller_a_la_machine(i)
-		_verifier(await _jusqua(func() -> bool: return _au_casino().installe, 14.0), "devant la machine %d" % i)
+	await _photo("arcade_menu")
+	_jeu.interface.fermer()
+	_jeu.interface._ouvrir_jeux(false)
+	await _attendre(0.3)
+	await _photo("arcade_menu_jeux")
+	_jeu.interface.fermer()
+	for b in PlanArcade.BORNES.size():
+		for k in (JeuxArcade.fiche(PlanArcade.BORNES[b][0])["places"] as Array).size():
+			var p := JeuxArcade.place(b, k)
+			var libre := _jeu.lieu.pousser(Vector2(p.x, p.z), 0.28)
+			var chemin := _jeu.lieu.itineraire(_jeu.lieu.depart, p)
+			var ecart := libre.distance_to(Vector2(p.x, p.z))
+			_verifier(ecart < 0.12 and chemin.size() > 1 and Vector2(chemin[-2].x - p.x, chemin[-2].z - p.z).length() < 1.0, "place accessible : %s %d.%d (écart %.2f, %d étapes, dernière à %.2f)" % [PlanArcade.BORNES[b][0], b, k, ecart, chemin.size(), Vector2(chemin[-2].x - p.x, chemin[-2].z - p.z).length() if chemin.size() > 1 else -1.0])
+	for h in _jeu.foule.habitants:
+		if h not in _jeu.foule.a_l_arcade.values():
+			for b in PlanArcade.BORNES.size():
+				for q in JeuxArcade.emprise(b):
+					if Vector2(h.position.x - q.x, h.position.z - q.y).length() < q.z + 0.12:
+						_verifier(false, "%s est dans la borne %d (%s)" % [h.nom, b, PlanArcade.BORNES[b][0]])
+	# À pied, d'un bout à l'autre, jusqu'à une borne choisie dans la liste.
+	_jeu._interagir("borne rampe")
+	_verifier(await _jusqua(func() -> bool: return _jeu.arcade.installe, 25.0), "il va tout seul à la rampe")
+	await _quitter_la_borne()
+	for v: Array in [["arcade_entree", Vector3(0.2, 0, 12.6), PI], ["arcade_fond", Vector3(0.4, 0, -2.0), PI], ["arcade_retour", Vector3(0.5, 0, 7.0), 0.0], ["arcade_danse", Vector3(0.3, 0, -8.6), PI], ["arcade_bowling", Vector3(-7.0, 0, 11.8), PI], ["arcade_basket", Vector3(5.6, 0, -1.2), PI * 0.8], ["arcade_adresse", Vector3(-6.0, 0, -1.6), PI * 1.25]]:
+		_jeu.joueur.position = v[1]
+		_jeu.joueur.lacet = v[2]
 		await _attendre(1.2)
-		if i > 0:
-			await _photo("casino_machine_%d" % i)
-			continue
-		for k in 3:
-			var avant := _jeu.pieces
-			var mise: int = _au_casino().ecran._valeur                 # celle que le panneau montre
-			var pris: int = _jeu.attrapes
-			_au_casino().ecran.action_principale()
-			await _attendre(0.7)
-			if k == 0:
-				await _photo("casino_machine_tourne")
-			_verifier(await _jusqua(func() -> bool: return not _au_casino().machines.tourne, 4.0), "les rouleaux s'arrêtent")
-			var r := Regles.rapport_machine(_au_casino().machines.symboles())
-			_verifier(_jeu.pieces == avant - mise + int(mise * r + 0.001) + (_jeu.attrapes - pris) * 50, "le compte est bon (mise %d, x %s) : %d puis %d" % [mise, r, avant, _jeu.pieces])
-			await _attendre(0.3)
-		await _photo("casino_machine")
-	# Le salon et la promenade jusqu'au poker.
-	_au_casino().quitter()
-	await _attendre(0.5)
-	_jeu.joueur.promener(PackedVector3Array(_jeu.lieu.promenades["Le salon de poker"]), "")
-	_verifier(await _jusqua(func() -> bool: return _jeu.joueur.position.z < -17.0, 22.0), "la promenade mène au salon de poker")
-	await _attendre(0.5)
-	await _photo("casino_salon")
+		await _photo(v[0])
 
 
-## Deux amis au casino : la même table, vue par les deux. `suite` : la roulette, ou le poker puis un hôte qui s'en va.
-func _casino_a_deux(poker: bool) -> void:
+## Les jeux d'écran : l'accueil, une partie au clavier et au doigt, la fin et ses tickets.
+func _bornes() -> void:
+	await _lancer(true)
+	for quoi: String in _demandes(["glouton", "meteores", "cristaux", "chenille", "memoire", "danse", "flipper"]):
+		await _a_la_borne(quoi)
+		var e := _ecran_arcade()
+		_verifier(e.phase == EcranArcade.Phase.ACCUEIL and e._carte != null, "les règles d'abord")
+		await _photo("arcade_%s_accueil" % quoi)
+		await _touche_a(true)                              # A commence la partie…
+		await _images(3)
+		await _touche_a(false)
+		_verifier(e.phase == EcranArcade.Phase.JEU, "A commence la partie")
+		await _attendre(1.7)
+		var i := e.image
+		var c := e._ecran.get_global_transform_with_canvas() * (e._ecran.size * 0.5)
+		match quoi:
+			"glouton":
+				await _touche(KEY_LEFT)
+				_verifier((i as Glouton).voulue == Vector2i.LEFT, "la flèche dirige la luciole")
+				await _glisser(c, c + Vector2(130, 0), 0.12)
+				_verifier((i as Glouton).voulue == Vector2i.RIGHT, "le doigt aussi")
+			"chenille":
+				var n := (i as Chenille)._file.size()
+				await _glisser(c, c + Vector2(4, 120), 0.10)
+				_verifier((i as Chenille)._file.size() > n or (i as Chenille).dir == Vector2i.DOWN, "la chenille suit le doigt")
+			"meteores":
+				await _touche_a(true)
+				await _attendre(0.5)
+				_verifier(not (i as Meteores).tirs.is_empty(), "A tire")
+				await _touche_a(false)
+				var avant := (i as Meteores).vitesse
+				await _glisser(e._manche.get_global_transform_with_canvas() * (e._manche.size * 0.5), e._manche.get_global_transform_with_canvas() * (e._manche.size * 0.5) + Vector2(70, 0), 0.5)
+				_verifier((i as Meteores).vitesse != avant, "le manche dirige le vaisseau")
+			"cristaux":
+				_verifier((i as Cristaux).collee, "la perle attend")
+				await _touche_a(true)
+				await _touche_a(false)
+				_verifier(not (i as Cristaux).collee, "A lance la perle")
+				await _glisser(c, c + Vector2(180, 0), 0.4)
+				_verifier((i as Cristaux).raquette > 400.0, "la raquette suit le doigt (%d)" % (i as Cristaux).raquette)
+			"memoire":
+				_verifier(await _jusqua(func() -> bool: return not (i as Memoire).ecoute, 5.0), "à lui de jouer")
+				var k: int = (i as Memoire).suite[0]
+				await _touche([KEY_UP, KEY_RIGHT, KEY_DOWN, KEY_LEFT][k])
+				await _attendre(0.2)
+				_verifier(i.score == 1 or (i as Memoire).suite.size() == 2, "la bonne note est comptée")
+			"danse":
+				await _jusqua(func() -> bool: return (i as DanseNeons).temps > 0.0, 5.0)
+				for q in 30:
+					for f in (i as DanseNeons).fleches:
+						if f["etat"] == 0 and absf(f["quand"] - (i as DanseNeons).temps) < 0.09:
+							_glisser_fleche(e, f["couloir"])
+							break
+					await _attendre(0.1)
+				_verifier((i as DanseNeons).reussies > 2, "les flèches du bas marquent (%d)" % (i as DanseNeons).reussies)
+			"flipper":
+				await _touche_a(true)
+				await _attendre(0.9)
+				await _touche_a(false)
+				await _attendre(0.6)
+				_verifier((i as Flipper).lancee or (i as Flipper).bille.y < 500.0, "A lance la bille")
+				var t := InputEventScreenTouch.new()
+				t.index = 1
+				t.pressed = true
+				t.position = root.get_final_transform() * Vector2(260, 500)
+				Input.parse_input_event(t)
+				await _attendre(0.2)
+				_verifier((i as Flipper).battes[0] > 0.9 and (i as Flipper).battes[1] < 0.1, "le doigt à gauche lève la batte gauche")
+				t = t.duplicate()
+				t.pressed = false
+				Input.parse_input_event(t)
+		await _attendre(0.5)
+		await _photo("arcade_%s" % quoi)
+		var tickets := Vitrine.tickets
+		i.score = maxi(i.score, int(JeuxArcade.fiche(quoi)["ticket"]) * 6)
+		i.finir()
+		_verifier(await _jusqua(func() -> bool: return e.phase == EcranArcade.Phase.FIN, 2.5), "la partie finit")
+		_verifier(Vitrine.tickets >= tickets + 6, "des tickets : + %d" % (Vitrine.tickets - tickets))
+		await _attendre(0.9)
+		if quoi in ["glouton", "flipper"]:
+			await _photo("arcade_%s_fin" % quoi)
+		e.action_principale()
+		await _images(3)
+		_verifier(e.phase == EcranArcade.Phase.JEU and e.image.score == 0, "on rejoue")
+		await _quitter_la_borne()
+
+
+func _glisser_fleche(e: EcranArcade, couloir: int) -> void:
+	e._fleches[[0, 1, 2, 3][couloir]].pressed.emit()
+
+
+## Les jeux d'adresse : lancer du doigt, lancer en gardant A, marquer, finir.
+func _adresse() -> void:
+	await _lancer(true)
+	for quoi: String in _demandes(["panier", "rampe", "boites", "flechettes", "quilles", "taupes"]):
+		await _a_la_borne(quoi)
+		var e := _ecran_arcade()
+		var p := _jeu.arcade.epreuve()
+		await _photo("arcade_%s_accueil" % quoi)
+		e.action_principale()
+		_verifier(e.phase == EcranArcade.Phase.JEU and p.en_partie, "la partie commence")
+		await _attendre(0.6)
+		if quoi == "taupes":
+			var champi := p as Champignons
+			for n in 150:
+				for k in 9:
+					if champi._trous[k]["vers"] > 0.5 and champi._trous[k]["haut"] > 0.6 and champi._trous[k]["sorte"] != Champignons.Sorte.HERISSON:
+						var ou := _jeu.joueur.camera.unproject_position(champi.global_transform * (Champignons.trou(k) + Vector3(0, 0.1, 0)))
+						await _glisser(ou, ou, 0.02)
+						if champi.score == 3:
+							await _photo("arcade_taupes")
+				await process_frame
+				if champi.score > 5:
+					break
+				await _attendre(0.05)
+			_verifier(champi.score > 3, "taper marque : %d" % champi.score)
+		else:
+			await _glisser(Vector2(760, 620), Vector2(762, 420), 0.13)
+			_verifier(not p.pret() or p._lances >= 1, "glisser le doigt lance")
+			await _attendre({"panier": 0.45, "rampe": 0.6, "boites": 0.22, "flechettes": 0.2, "quilles": 1.0}[quoi])
+			await _photo("arcade_%s_vol" % quoi)
+			for n in 3:
+				var images := Engine.get_process_frames()
+				var depuis := Time.get_ticks_msec()
+				var la := await _jusqua(func() -> bool: return p.pret() and not p.en_vol(), 9.0)
+				_verifier(la, "l'objet suivant arrive (%d images en %.1f s)" % [Engine.get_process_frames() - images, (Time.get_ticks_msec() - depuis) / 1000.0])
+				var avant := p._lances
+				await _touche_a(true)
+				await _jusqua(func() -> bool: return e._a.jauge >= p.ideale() - 0.012, 2.0)
+				if n == 0:
+					await _photo("arcade_%s_jauge" % quoi)
+					await _jusqua(func() -> bool: return e._a.jauge <= p.ideale() + 0.012 and e._charge > EcranArcade.PLEIN, 2.0)
+				await _touche_a(false)
+				await _images(2)
+				_verifier(p._lances == avant + 1, "relâcher A lance")
+			await _attendre(1.3 if quoi != "quilles" else 3.2)
+			_verifier(p.score > 0, "bien dosé, on marque : %d" % p.score)
+			await _photo("arcade_%s" % quoi)
+		var tickets := Vitrine.tickets
+		p.reste = 0.05
+		p.essais = 0 if p.essais < 90 else p.essais
+		if not JeuxArcade.fiche(quoi).has("duree"):
+			p.arreter()
+			p.fini.emit()
+		_verifier(await _jusqua(func() -> bool: return e.phase == EcranArcade.Phase.FIN, 4.0), "la partie finit")
+		_verifier(Vitrine.tickets > tickets, "des tickets : + %d" % (Vitrine.tickets - tickets))
+		await _attendre(0.5)
+		if quoi == "panier":
+			await _photo("arcade_panier_fin")
+		await _quitter_la_borne()
+
+
+## La pince, le comptoir, et la peluche sur l'épaule.
+func _pince() -> void:
+	await _lancer(true)
+	await _a_la_borne("pince")
+	var e := _ecran_arcade()
+	var p := _jeu.arcade.pince()
+	await _photo("arcade_pince_accueil")
+	_verifier(Vitrine.parties_de_pince() == 3, "trois parties offertes")
+	e.action_principale()
+	await _attendre(0.4)
+	var de := p.place
+	await _touche_longue(KEY_RIGHT, 0.4)
+	_verifier(p.place.x > de.x + 0.03, "la flèche déplace la pince")
+	await _photo("arcade_pince")
+	# On se place au-dessus d'un lot, et l'on recommence jusqu'à en sortir un.
+	Vitrine.gagner(200)
+	var eus := Vitrine.combien_de_lots()
+	for n in 6:
+		for x in p.lots:
+			if x["m"] != null and (x["p"] as Vector3).x > -0.1:
+				p.place = Vector2((x["p"] as Vector3).x, (x["p"] as Vector3).z)
+				break
+		var avant := Vitrine.parties_de_pince()
+		await _touche_a(true)
+		await _images(3)
+		await _touche_a(false)
+		_verifier(Vitrine.parties_de_pince() == avant - 1, "une partie de moins")
+		if n == 0:
+			await _attendre(1.6)
+			await _photo("arcade_pince_plonge")
+			await _attendre(1.0)
+			await _photo("arcade_pince_remonte")
+		await _jusqua(func() -> bool: return p.libre(), 9.0)
+		await _attendre(0.3)
+		if Vitrine.combien_de_lots() > eus:
+			break
+	_verifier(Vitrine.combien_de_lots() > eus, "un lot est sorti")
+	await _attendre(0.3)
+	await _photo("arcade_pince_gagne")
+	await _quitter_la_borne()
+	# Le comptoir.
+	_jeu._interagir("comptoir")
+	_verifier(await _jusqua(func() -> bool: return _jeu.arcade.installe and _jeu.arcade.ecran is EcranVitrine, 14.0), "il va au comptoir")
+	await _attendre(1.0)
+	Vitrine.gagner(400)
+	var tickets := Vitrine.tickets
+	_jeu.arcade.echanger(9)
+	_verifier(Vitrine.tickets == tickets - Lots.PRIX[1] and Vitrine.lots[9] > 0, "échanger des tickets contre un lot")
+	(_jeu.arcade.ecran as EcranVitrine)._choisi = 9
+	_jeu.arcade.porter(9)
+	await _attendre(0.4)
+	await _photo("arcade_comptoir")
+	_verifier(Vitrine.porte == 9 and is_instance_valid(_jeu.joueur.perso._peluche), "la peluche est sur son épaule")
+	await _quitter_la_borne()
+	_jeu.joueur.position = Vector3(1.4, 0, 9.0)
+	await _attendre(1.0)
+	await _photo("arcade_peluche")
+	# Rangé, puis relu.
+	var f := ConfigFile.new()
+	Vitrine.garder(f)
+	var tout := [Vitrine.tickets, Vitrine.porte, Vitrine.combien_de_lots()]
+	Vitrine.tickets = 0
+	Vitrine.porte = -1
+	Vitrine.lots[9] = 0
+	Vitrine.lire(f)
+	_verifier([Vitrine.tickets, Vitrine.porte, Vitrine.combien_de_lots()] == tout, "tout est gardé d'une fois sur l'autre")
+	for q: String in ["yuston", "niham", "seigneur", "miss_tea"]:
+		_jeu.joueur.incarner(q)
+		await _attendre(0.6)
+		await _photo("arcade_peluche_" + q)
+
+
+func _touche_longue(quelle: Key, duree: float) -> void:
+	for appui in [true, false]:
+		var e := InputEventKey.new()
+		e.physical_keycode = quelle
+		e.keycode = quelle
+		e.pressed = appui
+		Input.parse_input_event(e)
+		await _attendre(duree if appui else 0.05)
+
+
+## Le hockey : attendre un ami, jouer avec l'habitant, jusqu'à la victoire.
+## Où un joueur correct pose son doigt sur l'écran : derrière le palet, puis il pousse. `travers` : de combien il frappe de biais ;
+## `vu` : où il croit que le palet se trouve (une personne réagit avec un cinquième de seconde de retard).
+func _bon_joueur(h: TableDeHockey, camera: Camera3D, travers := 0.0, vu := Vector2.INF) -> Vector2:
+	var c := 1.0 if h.camp == 0 else -1.0
+	var p := h.palet if vu == Vector2.INF else vu
+	var ou := Vector2(p.x, p.y + 0.02 * c) if p.y * c > 0.05 and h.maillets[h.camp].y * c > p.y * c + 0.05 else Vector2(p.x * 0.5, 0.98 * c)
+	return camera.unproject_position(h.global_transform * Vector3(ou.x + travers, TableDeHockey.GLACE + 0.05, ou.y))
+
+
+func _hockey() -> void:
+	await _lancer(true)
+	await _a_la_borne("hockey")
+	var e := _ecran_arcade()
+	await _photo("arcade_hockey_accueil")
+	e.action_principale()
+	_verifier(e.phase == EcranArcade.Phase.ATTENTE, "seul, il faut attendre quelqu'un")
+	await _attendre(0.4)
+	await _photo("arcade_hockey_attente")
+	_jeu.salle.jouer_avec_un_habitant()
+	_verifier(await _jusqua(func() -> bool: return e.phase == EcranArcade.Phase.JEU and _jeu.salle.match_en_cours(), 2.0), "l'habitant veut bien jouer")
+	var h := _jeu.arcade.hockey
+	await _attendre(1.5)
+	var m := _jeu.joueur.camera.unproject_position(h.global_transform * Vector3(0.3, TableDeHockey.GLACE, 0.8))
+	await _glisser(m, m + Vector2(-160, 0), 0.5)
+	_verifier(h.maillets[0].x < 0.2, "le maillet suit le doigt")
+	await _photo("arcade_hockey")
+	var fin := Time.get_ticks_msec() + 45000
+	var vus := {}
+	var doigt := InputEventScreenTouch.new()               # un vrai doigt, posé tout le match : l'écran décide seul d'où va le maillet
+	doigt.position = root.get_final_transform() * m
+	doigt.pressed = true
+	Input.parse_input_event(doigt)
+	var trajet := 0.0
+	while Time.get_ticks_msec() < fin and _jeu.salle.match_en_cours() and _jeu.salle.hockey["buts"][0] < 2:
+		# Un joueur correct : se placer derrière le palet, puis pousser.
+		var glisse := InputEventScreenDrag.new()
+		glisse.position = root.get_final_transform() * _bon_joueur(h, _jeu.joueur.camera)
+		Input.parse_input_event(glisse)
+		vus[str(_jeu.salle.hockey["buts"])] = true
+		var avant := h.maillets[0]
+		await process_frame
+		trajet += avant.distance_to(h.maillets[0])
+	doigt = doigt.duplicate()
+	doigt.pressed = false
+	Input.parse_input_event(doigt)
+	vus[str(_jeu.salle.hockey["buts"])] = true
+	print("        buts : ", vus.keys(), ", le maillet a parcouru %.1f m" % trajet)
+	_verifier(trajet > 3.0, "le maillet joue vraiment")
+	_verifier(_jeu.salle.hockey["buts"][0] > 0, "le joueur marque")
+	_verifier(_jeu.arcade._hockeyeur != null and _jeu.foule.hockeyeur.position.distance_to(JeuxArcade.place(PlanArcade.ou_est("hockey"), 1)) < 0.3, "l'habitant est à son bout de la glace")
+	if _jeu.salle.match_en_cours():
+		while _jeu.salle.match_en_cours():
+			_jeu.salle.dire_but(0)
+			await _images(3)
+	_verifier(await _jusqua(func() -> bool: return e.phase == EcranArcade.Phase.FIN, 2.0), "le match finit")
+	await _attendre(0.5)
+	await _photo("arcade_hockey_fin")
+	e._commencer()
+	_verifier(await _jusqua(func() -> bool: return _jeu.salle.match_en_cours() and _jeu.salle.hockey["buts"] == [0, 0], 2.0), "la revanche repart à zéro")
+	await _quitter_la_borne()
+	_verifier(await _jusqua(func() -> bool: return not _jeu.salle.match_en_cours(), 2.0), "le match s'arrête quand on s'en va")
+
+
+## Chaque jeu tourne-t-il rond ? Durée des images pendant une vraie partie (sans attendre l'écran) : moyenne, une sur vingt, la pire.
+func _fluide() -> void:
+	await _lancer(true)
+	var vue := root.get_viewport_rid()
+	RenderingServer.viewport_set_measure_render_time(vue, true)
+	await _attendre(1.0)
+	print("  %-10s %s" % ["la salle", await _cadence(2.0, func() -> void: pass)])
+	for quoi: String in _demandes(["flipper", "cristaux", "meteores", "glouton", "danse", "panier", "quilles", "boites", "taupes", "pince", "hockey"]):
+		await _a_la_borne(quoi)
+		var e := _ecran_arcade()
+		if e.phase != EcranArcade.Phase.JEU:
+			e.action_principale()
+		if quoi == "hockey":
+			_jeu.salle.jouer_avec_un_habitant()
+		await _attendre(1.2)
+		var n := [0]
+		var occuper := func() -> void:
+			n[0] += 1
+			if e.image is Flipper:
+				var f := e.image as Flipper
+				f.vies = 3
+				if n[0] % 60 == 1 and (f.bille.y > 560.0 or not f.lancee):
+					f.bille = Vector2(200, 300)
+					f.lancee = true
+					f.vitesse = Vector2(420, -800)
+			elif e.image is Cristaux:
+				var c := e.image as Cristaux
+				c.feu_neuf = true
+				c.vies = 3
+			elif e.image is Meteores:
+				(e.image as Meteores).vies = 3
+			elif _jeu.arcade.epreuve() and n[0] % 40 == 1 and quoi != "taupes":
+				_jeu.arcade.epreuve().essais = maxi(_jeu.arcade.epreuve().essais, 5)
+				_jeu.arcade.lancer(0.0, _jeu.arcade.epreuve().ideale())
+		print("  %-10s %s" % [quoi, await _cadence(3.0, occuper)])
+		await _quitter_la_borne()
+
+
+## Ce que coûte chaque chose de la salle, vue d'une borne : on la cache, et on regarde ce que l'image y gagne.
+func _pese() -> void:
+	await _lancer(true)
+	for quoi: String in _demandes(["panier", "quilles", "pince", "salle"]):
+		if quoi != "salle":
+			await _a_la_borne(quoi)
+			_ecran_arcade().action_principale()
+			await _attendre(1.5)
+		var base := await _duree(40)
+		print("== ", quoi, " : ", base, " ms")
+		var gains: Array = []
+		var choses: Array[Node] = [_jeu.foule, _jeu.interface, _jeu.joueur]
+		choses.append_array(_jeu.interface.get_children())
+		if quoi != "salle":
+			for n in _ecran_arcade().get_children():
+				choses.append(n)
+				choses.append_array(n.get_children())
+		for n in choses:
+			if not ("visible" in n) or not n.get("visible"):
+				continue
+			n.set("visible", false)
+			await _images(2)
+			gains.append([base - await _duree(16), str(n.get_path()).right(60), n.get_class() + (" " + (n.get_script() as Script).get_global_name() if n.get_script() else "")])
+			n.set("visible", true)
+		gains.sort_custom(func(a: Array, b: Array) -> bool: return a[0] > b[0])
+		for g in gains.slice(0, 26):
+			print("  %5.1f ms  %s (%s)" % [g[0], g[1], g[2]])
+		_jeu.lieu.fige = true
+		await _images(3)
+		print("  sans reflet : ", await _duree(30))
+		root.disable_3d = true
+		await _images(3)
+		print("  sans 3D : ", await _duree(30))
+		root.disable_3d = false
+		_jeu.lieu.fige = false
+		if quoi != "salle":
+			await _quitter_la_borne()
+
+
+func _duree(n: int) -> float:
+	var l: Array[float] = []
+	var avant := Time.get_ticks_usec()
+	for i in n:
+		await process_frame
+		var la := Time.get_ticks_usec()
+		l.append((la - avant) / 1000.0)
+		avant = la
+	l.sort()
+	return l[n / 2]
+
+
+func _cadence(duree: float, a_chaque: Callable) -> String:
+	var l: Array[float] = []
+	var scripts := 0.0
+	var dessin := 0.0
+	var carte := 0.0
+	var fin := Time.get_ticks_usec() + int(duree * 1e6)
+	var avant := Time.get_ticks_usec()
+	while avant < fin:
+		a_chaque.call()
+		await process_frame
+		var la := Time.get_ticks_usec()
+		l.append((la - avant) / 1000.0)
+		avant = la
+		scripts += Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0
+		dessin += RenderingServer.viewport_get_measured_render_time_cpu(root.get_viewport_rid()) + RenderingServer.get_frame_setup_time_cpu()
+		carte += RenderingServer.viewport_get_measured_render_time_gpu(root.get_viewport_rid())
+	var somme := l.reduce(func(a: float, b: float) -> float: return a + b, 0.0) as float
+	var n := l.size()
+	l.sort()
+	return "%5.1f ms (%2d images/s), 1 sur 20 à %5.1f, pire %5.1f   scripts %4.1f, dessin %4.1f, carte graphique %4.1f, %d appels" % [somme / n, roundi(1000.0 * n / somme), l[int(n * 0.95)], l[-1], scripts / n, dessin / n, carte / n, RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME)]
+
+
+## L'arcade sur un iPhone : rien sous l'encoche, rien qui recouvre l'image du jeu, et de vrais appuis du doigt.
+func _telephone_arcade() -> void:
+	const M := 116.0
+	Telephone.essai = Vector3(M, M, 0)
+	await _lancer(true)
+	var large := root.get_visible_rect().size.x
+	for quoi: String in _demandes(["glouton", "flipper", "danse", "meteores", "panier", "pince", "hockey"]):
+		await _a_la_borne(quoi)
+		var e := _ecran_arcade()
+		_verifier(_hors_marges(e, M, large - M).is_empty(), "les boutons sont hors de l'encoche : %s" % [_hors_marges(e, M, large - M)])
+		if quoi == "glouton":
+			await _photo("tel_arcade_accueil")
+			await _doigt(e._carte.find_children("*", "Button", true, false).back())
+			_verifier(e.phase == EcranArcade.Phase.JEU, "toucher « Jouer » commence la partie")
+		elif e.phase == EcranArcade.Phase.ACCUEIL:
+			await _doigt(e._a)
+			_verifier(e.phase != EcranArcade.Phase.ACCUEIL, "toucher A commence la partie")
+		if quoi == "hockey":
+			_jeu.salle.jouer_avec_un_habitant()
+		await _attendre(1.0)
+		if e._ecran:
+			var r := e._ecran.get_global_rect()
+			for c: Control in [e._score, e._plaque, e._manche, e._a if e._a.visible else null] + e._fleches:
+				if c and c.is_visible_in_tree():
+					_verifier(not c.get_global_rect().grow(-6.0).intersects(r), "%s ne recouvre pas l'image (%s, %s)" % [c.get_class() if c.name == "" else str(c.name), c.get_global_rect(), r])
+		if quoi == "danse":
+			var avant := (e.image as DanseNeons).reussies
+			for f in (e.image as DanseNeons).fleches:
+				if (e.image as DanseNeons).reussies > avant:
+					break
+				while f["quand"] - (e.image as DanseNeons).temps > 0.03 and f["etat"] == 0:
+					await process_frame
+				await _doigt(e._fleches[f["couloir"]])
+			_verifier((e.image as DanseNeons).reussies > avant, "toucher les flèches marque")
+		if quoi == "panier":
+			await _glisser(Vector2(large * 0.45, 600), Vector2(large * 0.45 + 2, 400), 0.13)
+			_verifier(_jeu.arcade.epreuve()._lances == 1, "un geste, un seul lancer")
+			await _attendre(1.6)
+			_verifier(_jeu.arcade.epreuve()._lances == 1, "et pas un de plus")
+		await _photo("tel_arcade_" + quoi)
+		await _quitter_la_borne()
+	_jeu.joueur.position = Vector3(2.2, 0, 5.8)
+	_jeu._interagir("comptoir")
+	_verifier(await _jusqua(func() -> bool: return _jeu.arcade.installe, 10.0), "au comptoir")
+	await _attendre(0.8)
+	_verifier(_hors_marges(_jeu.arcade.ecran, M, large - M).is_empty(), "le comptoir aussi")
+	await _photo("tel_arcade_comptoir")
+	Telephone.essai = Vector3.ZERO
+
+
+## Deux amis à l'arcade : l'un regarde l'autre jouer, la même pince, puis un match.
+func _arcade_a_deux() -> void:
 	var jeux := await _deux_jeux()
 	var a := jeux[0]
 	var b := jeux[1]
@@ -876,82 +1303,154 @@ func _casino_a_deux(poker: bool) -> void:
 	b.reseau.rejoindre("127.0.0.1")
 	_verifier(await _jusqua(func() -> bool: return b.reseau.en_salon() and a.amis.size() == 1), "deux amis dans le même salon")
 	await _attendre(0.8)
-	var quel := "poker" if poker else "roulette"
-	var t := PlanCasino.table(quel)
-	var q := PlanCasino.autour(t, float(t["places"][2]), 1.6)
-	a.joueur.position = Vector3(q.x, 0, q.y)
-	b.joueur.position = Vector3(q.x + 0.7, 0, q.y + 0.4)
-	await _attendre(0.5)
-	a.casino.aller_a(quel, 2)                               # tous deux visent la même chaise
-	b.casino.aller_a(quel, 2)
-	_verifier(await _jusqua(func() -> bool: return a.casino.installe and b.casino.installe, 9.0), "ils s'installent")
-	if poker:
-		a.casino.demander_place(500)
-		b.casino.demander_place(500)
-	_verifier(await _jusqua(func() -> bool: return a.croupier.ma_place(quel) >= 0 and b.croupier.ma_place(quel) >= 0, 4.0), "chacun a sa place")
-	_verifier(a.croupier.ma_place(quel) != b.croupier.ma_place(quel), "et pas la même : %d et %d" % [a.croupier.ma_place(quel), b.croupier.ma_place(quel)])
+	var memes := true
+	for i: int in a.arcade.pinces:
+		for k in 14:
+			var x: Dictionary = a.arcade.pinces[i].lots[k]
+			var y: Dictionary = b.arcade.pinces[i].lots[k]
+			memes = memes and x["lot"] == y["lot"] and (x["m"] == null) == (y["m"] == null)
+	_verifier(memes, "les pinces ont les mêmes lots chez les deux")
+	# L'hôte joue au panier, l'invité regarde.
+	var panier := PlanArcade.ou_est("panier")
+	b.joueur.position = JeuxArcade.place(panier, 0) + Vector3(-1.3, 0, 1.2)
+	b.joueur.lacet = PI
+	a.joueur.position = JeuxArcade.place(panier, 0) + Vector3(0.1, 0, 0.8)
+	await _attendre(0.4)
+	a.arcade.aller_a(panier, 0)
+	_verifier(await _jusqua(func() -> bool: return a.arcade.installe, 6.0), "l'hôte s'installe au panier")
+	_verifier(await _jusqua(func() -> bool: return b.salle.occupant(panier, 0) == a.reseau.moi() and b.arcade._libre(panier) < 0, 2.0), "l'invité voit la place prise")
+	(a.arcade.ecran as EcranArcade)._commencer()
+	await _attendre(0.4)
+	a.arcade.lancer(0.0, a.arcade.epreuve().ideale())
+	await _attendre(0.35)
+	_verifier(b.arcade.epreuves[panier].en_vol(), "l'invité voit partir le ballon")
+	await _photo("arcade2_panier_hote", _vues[0])
+	await _photo("arcade2_panier_invite", _vues[1])
 	await _attendre(1.4)
-	var ea := func() -> Dictionary: return a.croupier.etats.get(quel, {})
-	var eb := func() -> Dictionary: return b.croupier.etats.get(quel, {})
-	var pa := func() -> int: return a.pieces - a.attrapes * 50        # sans les papillons d'or attrapés en chemin
-	var pb := func() -> int: return b.pieces - b.attrapes * 50
-	if poker:
-		_verifier(await _jusqua(func() -> bool: return not eb.call().is_empty() and eb.call()["phase"] == PartiePoker.PREFLOP and (eb.call()["places"][b.croupier.ma_place(quel)]["c"] as Array).size() == 2, 14.0), "une main se joue à deux, avec des habitants")
-		await _attendre(1.6)
-		_verifier(eb.call()["places"][a.croupier.ma_place(quel)]["c"] == [-1, -1] and not -1 in eb.call()["places"][b.croupier.ma_place(quel)]["c"], "l'invité voit ses cartes, pas celles de l'hôte")
-		_verifier(ea.call()["places"][b.croupier.ma_place(quel)]["c"] == [-1, -1], "ni l'hôte celles de l'invité à l'écran")
-		await _photo("casino2_poker_hote", _vues[0])
-		await _photo("casino2_poker_invite", _vues[1])
-		a.reseau.quitter()                                  # l'hôte s'en va en pleine main
-		_verifier(await _jusqua(func() -> bool: return not b.reseau.en_salon(), 6.0), "le salon se ferme")
-		await _attendre(0.6)
-		_verifier(a.pieces + a.croupier.du() - a.attrapes * 50 == 2500 and b.pieces - b.attrapes * 50 == 2500, "l'invité reprend toutes ses pièces, l'hôte garde sa cave : %d et %d, papillons %d et %d" % [a.pieces + a.croupier.du(), b.pieces, a.attrapes, b.attrapes])
-		_verifier(ea.call()["places"].all(func(p: Dictionary) -> bool: return p.is_empty() or p["robot"] or p["part"] or p["id"] == 1), "la place de l'invité est rendue")
-		_verifier(a.amis.is_empty() and b.amis.is_empty(), "plus personne en double")
-		_verifier(b.croupier.etats.get("poker", {}).is_empty() or b.croupier.ma_place("poker") < 0, "l'invité n'est plus à une table fantôme")
-		return
-	for c: int in [Regles.ROUGE, 7]:
-		a.croupier.demander(quel, "miser", [c, 100])
-	for c: int in [Regles.NOIR, 7, Regles.DOUZAINE]:
-		b.croupier.demander(quel, "miser", [c, 50])
-	_verifier(await _jusqua(func() -> bool: return pa.call() == 2300 and pb.call() == 2350 and b.croupier.en_vol == 0, 3.0), "les mises des deux sont prises : reste %d et %d (papillons %d et %d)" % [pa.call(), pb.call(), a.attrapes, b.attrapes])
+	_verifier(a.arcade.epreuve().score > 0, "panier marqué : %d" % a.arcade.epreuve().score)
+	a.arcade.finir("panier", 24)
+	_verifier(await _jusqua(func() -> bool: return b.arcade.meilleurs("panier").size() == 1 and b.arcade.meilleurs("panier")[0][1] == 24, 2.0), "son score est au tableau du salon")
+	a.arcade.quitter()
+	# L'invité vide la pince ; l'hôte le voit.
+	b.joueur.position = JeuxArcade.place(0, 0) + Vector3(0.3, 0, 0.7)
+	await _attendre(0.3)
+	b.arcade.aller_a(0, 0)
+	await _jusqua(func() -> bool: return b.arcade.installe, 6.0)
+	var pb: Pince = b.arcade.pinces[0]
+	var pa: Pince = a.arcade.pinces[0]
+	Vitrine.gagner(300)
+	var parti := -1
+	for n in 7:
+		for k in 14:
+			if pb.lots[k]["m"] != null and (pb.lots[k]["p"] as Vector3).x > -0.1:
+				pb.place = Vector2((pb.lots[k]["p"] as Vector3).x, (pb.lots[k]["p"] as Vector3).z)
+				break
+		b.arcade.plonger()
+		if n == 0:
+			_verifier(await _jusqua(func() -> bool: return not pa.libre(), 1.5), "l'hôte voit descendre la pince de l'invité")
+		await _jusqua(func() -> bool: return pb.libre(), 9.0)
+		for k in 14:
+			if pb.lots[k]["m"] == null:
+				parti = k
+		if parti >= 0:
+			break
+	_verifier(parti >= 0 and await _jusqua(func() -> bool: return pa.libre() and pa.lots[parti]["m"] == null, 4.0), "le lot est parti chez les deux")
+	b.arcade.quitter()
+	b.arcade.porter(3)
+	_verifier(await _jusqua(func() -> bool: return is_instance_valid((a.amis.values()[0] as JoueurDistant).perso._peluche), 3.0), "l'hôte voit la peluche sur l'épaule de l'invité")
+
+
+func _hockey_a_deux() -> void:
+	var jeux := await _deux_jeux()
+	var a := jeux[0]
+	var b := jeux[1]
+	a.reseau.ouvrir(false)
+	await _jusqua(func() -> bool: return a.reseau.en_salon())
+	b.reseau.rejoindre("127.0.0.1")
+	_verifier(await _jusqua(func() -> bool: return b.reseau.en_salon() and a.amis.size() == 1), "deux amis dans le même salon")
+	await _attendre(0.8)
+	var g := PlanArcade.ou_est("hockey")
+	a.joueur.position = JeuxArcade.place(g, 0) + Vector3(0.2, 0, 0.6)
+	b.joueur.position = JeuxArcade.place(g, 1) + Vector3(-1.4, 0, -0.2)
+	await _attendre(0.4)
+	a.arcade.aller_a(g, 0)
+	await _jusqua(func() -> bool: return a.arcade.installe, 6.0)
+	(a.arcade.ecran as EcranArcade)._commencer()
+	b.arcade.aller_a(g, b.arcade._libre(g))
+	_verifier(await _jusqua(func() -> bool: return b.arcade.installe and b.arcade.place != a.arcade.place, 6.0), "chacun son bout de la glace")
+	_verifier(await _jusqua(func() -> bool: return a.salle.match_en_cours() and b.salle.match_en_cours(), 3.0), "à deux, le match commence")
+	(b.arcade.ecran as EcranArcade)._commencer()
+	for j in jeux:                                    # les caméras arrivent
+		_verifier(await _jusqua(func() -> bool: return j.arcade.hockey.to_local(j.joueur.camera.global_position).length() < 4.2, 6.0), "la caméra est au-dessus de la glace")
+	await _attendre(0.6)
+	for k in 2:                                       # chacun son doigt, sur son écran
+		var pose := InputEventScreenTouch.new()
+		pose.position = _bon_joueur(jeux[k].arcade.hockey, jeux[k].joueur.camera)
+		pose.pressed = true
+		_vues[k].push_input(pose, true)
+	await _images(3)
+	_verifier(jeux.all(func(j: Jeu) -> bool: return (j.arcade.ecran as EcranArcade)._doigts.size() == 1), "chacun a le doigt sur sa glace")
+	var fin := Time.get_ticks_msec() + 40000
+	var ecarts: Array[float] = []
+	var trajets := [0.0, 0.0]
+	var travers := [0.0, 0.0]
+	var vus := [[], []]
+	var mains := 0
+	var a_lui := a.arcade.hockey.a_moi
+	var perdu := 0.0
+	var perdu_max := 0.0
+	var deux := 0
+	var avant := Time.get_ticks_msec()
+	while Time.get_ticks_msec() < fin and a.salle.match_en_cours():
+		var places: Array[Vector2] = []
+		for k in 2:
+			var t := jeux[k].arcade.hockey
+			var g2 := InputEventScreenDrag.new()
+			if randf() < 0.05:                        # personne ne vise parfaitement
+				travers[k] = randf_range(-0.09, 0.09)
+			vus[k].append([Time.get_ticks_msec(), t.palet])
+			while vus[k].size() > 1 and vus[k][1][0] < Time.get_ticks_msec() - 200:
+				vus[k].pop_front()
+			g2.position = _bon_joueur(t, jeux[k].joueur.camera, travers[k], vus[k][0][1])
+			_vues[k].push_input(g2, true)
+			places.append(t.maillets[t.camp])
+		await process_frame
+		for k in 2:
+			trajets[k] += places[k].distance_to(jeux[k].arcade.hockey.maillets[jeux[k].arcade.hockey.camp])
+		var ha := a.arcade.hockey
+		var hb := b.arcade.hockey
+		var d := (Time.get_ticks_msec() - avant) / 1000.0
+		avant = Time.get_ticks_msec()
+		perdu = perdu + d if not ha.a_moi and not hb.a_moi else 0.0
+		perdu_max = maxf(perdu_max, perdu)
+		deux += int(ha.a_moi and hb.a_moi)
+		if ha.a_moi != a_lui:
+			a_lui = ha.a_moi
+			mains += 1
+		if ha.n == hb.n and ha._chute <= 0.0 and hb._chute <= 0.0:
+			ecarts.append(ha.palet.distance_to(hb.palet))
+	ecarts.sort()
+	var pire := ecarts[int(ecarts.size() * 0.9)]
+	print("        buts %s, maillets %.0f et %.0f m, %d changements de mains, sans personne %.2f s au plus, tenu par les deux %d images sur %d, écart médian %.2f m" % [a.salle.hockey["buts"], trajets[0], trajets[1], mains, perdu_max, deux, ecarts.size(), ecarts[ecarts.size() >> 1]])
+	_verifier(trajets[0] > 3.0 and trajets[1] > 3.0, "les deux maillets jouent vraiment")
+	_verifier(mains >= 6, "le palet passe d'un camp à l'autre")
+	_verifier(perdu_max < 1.0, "le palet n'est jamais perdu")
+	_verifier(pire < 0.30, "le palet est au même endroit chez les deux (9 fois sur 10 : %.2f m)" % pire)
+	_verifier(a.salle.hockey["buts"].max() > 0, "des buts sont marqués")
+	await _attendre(0.4)
+	_verifier(a.salle.hockey["buts"] == b.salle.hockey["buts"], "même score : %s" % str(a.salle.hockey["buts"]))
+	await _photo("arcade2_hockey_hote", _vues[0])
+	await _photo("arcade2_hockey_invite", _vues[1])
+	for n in 12:                                      # la fin, sans attendre : c'est le camp qui encaisse qui l'annonce
+		if a.salle.match_en_cours():
+			b.salle.dire_but(0)
+			await _attendre(0.2)
+	_verifier(await _jusqua(func() -> bool: return (a.arcade.ecran as EcranArcade).phase == EcranArcade.Phase.FIN and (b.arcade.ecran as EcranArcade).phase == EcranArcade.Phase.FIN, 3.0), "le match finit chez les deux")
 	await _attendre(0.5)
-	await _photo("casino2_mises", _vues[1])
-	a.croupier.demander(quel, "pret")
-	await _attendre(0.4)
-	_verifier(ea.call()["phase"] == Partie.MISES, "la bille attend que les deux soient prêts")
-	b.croupier.demander(quel, "pret")
-	_verifier(await _jusqua(func() -> bool: return ea.call()["phase"] == PartieTirage.TIRAGE and eb.call()["phase"] == PartieTirage.TIRAGE, 2.0), "puis elle part chez les deux")
-	_verifier(ea.call()["tirage"] == eb.call()["tirage"] and absf(float(ea.call()["fin"]) - float(eb.call()["fin"])) < 0.01, "même numéro, même moment")
-	await _attendre(3.5)
-	var ba: Vector3 = (a.casino.vivantes[quel] as TableVivante)._bille.position
-	var bb: Vector3 = (b.casino.vivantes[quel] as TableVivante)._bille.position
-	_verifier(ba.distance_to(bb) < 0.12, "la bille est au même endroit (%.3f m)" % ba.distance_to(bb))
-	await _photo("casino2_hote", _vues[0])
-	await _jusqua(func() -> bool: return eb.call()["phase"] == PartieTirage.RESULTAT, 9.0)
-	await _attendre(0.8)
-	var ga: int = ea.call()["places"][a.croupier.ma_place(quel)]["gain"]
-	var gb: int = eb.call()["places"][b.croupier.ma_place(quel)]["gain"]
-	_verifier(pa.call() == 2300 + ga and pb.call() == 2350 + gb, "chacun est payé juste : + %d et + %d, soit %d et %d" % [ga, gb, pa.call(), pb.call()])
-	await _photo("casino2_resultat", _vues[1])
-	# L'invité mise puis se lève : ses pièces lui reviennent et sa place se libère.
-	await _jusqua(func() -> bool: return eb.call()["phase"] == Partie.MISES, 8.0)
-	b.croupier.demander(quel, "miser", [7, 100])
-	await _attendre(0.4)
-	b.casino.quitter()
-	_verifier(await _jusqua(func() -> bool: return pb.call() == 2350 + gb and b.croupier.ma_place(quel) < 0, 2.0), "il se lève : sa mise lui est rendue")
-	await _attendre(1.0)
-	_verifier((a.amis.values()[0] as JoueurDistant).position.distance_to(b.joueur.position) < 0.15, "l'hôte le voit se lever")
-	# Il revient, puis repart avant même que l'hôte ait répondu : aucune place ne reste prise pour rien.
-	b.casino.aller_a(quel)
-	await _jusqua(func() -> bool: return b.casino.installe, 7.0)
-	_verifier(b.croupier.ma_place(quel) < 0, "l'hôte n'a pas encore répondu")
-	b.casino.quitter()
-	await _attendre(0.8)
-	_verifier((ea.call()["places"] as Array).filter(func(p: Dictionary) -> bool: return not p.is_empty()).size() == 1, "pas de joueur fantôme à la table")
+	await _photo("arcade2_hockey_fin", _vues[1])
+	b.reseau.quitter()
+	_verifier(await _jusqua(func() -> bool: return (a.arcade.ecran as EcranArcade).phase == EcranArcade.Phase.ATTENTE, 5.0), "l'ami s'en va : on attend quelqu'un d'autre")
 
-
-# --- Le Théâtre des Ailes -----------------------------------------------------------------------------------------------------------------
 
 ## Le son le plus fort sorti de la scène pendant `duree` secondes, en décibels.
 func _ecouter(duree: float) -> float:
@@ -1828,13 +2327,30 @@ func _peche() -> void:
 	if not pris:                                           # la chance s'en mêle : on recommence, sans fuite possible
 		print("  il s'est échappé, on recommence")
 	_verifier(pris, "le poisson est sorti de l'eau (%d hameçons)" % l.hamecons)
-	await _attendre(0.30)
-	await _photo("peche_sortie")
-	await _attendre(1.3)
+	# Des appuis de trop, dans l'élan du combat, ne relancent pas la ligne : la prise reste affichée.
+	for n in 9:
+		bord.agir()
+		await _attendre(0.2)
+		if n == 1:
+			await _photo("peche_sortie")
+	_verifier(l.etape == Lutte.Etape.PRISE, "des appuis pressés ne relancent pas la ligne")
 	await _photo("peche_prise")
 	_verifier(CarnetDePeche.prises.has(4) and CarnetDePeche.panier == [0, 1, 0] and CarnetDePeche.reste_appat() == appats, "il est dans le carnet et dans le panier, l'appât est gardé")
 	_verifier(CarnetDePeche.experience == 13, "13 points d'expérience")
-	# Relancer d'un bouton, puis laisser filer : l'appât est perdu.
+	# Qui tire toujours dans le vert prend même le plus gros, avec son appât.
+	var gardes := 0
+	for n in 60:
+		var c := Lutte.new()
+		c.lancer([5, 1, 5], {"espece": 5, "taille": 110.0})
+		c.etape = Lutte.Etape.TOUCHE
+		c.agir()
+		while c.etape == Lutte.Etape.COMBAT:
+			c._resoudre(Lutte.Tir.BIEN)
+			c._apres_le_coup()
+		gardes += int(c.etape == Lutte.Etape.PRISE and c.hamecons == Lutte.HAMECONS)
+	_verifier(gardes == 60, "soixante brochets tirés dans le vert, aucun ne s'échappe (%d)" % gardes)
+	# Un appui posé la relance. Puis laisser filer : l'appât est perdu.
+	await _attendre(0.7)
 	bord.agir()
 	_verifier(l.etape == Lutte.Etape.LANCER, "on relance aussitôt")
 	await _jusqua(func() -> bool: return l.etape == Lutte.Etape.TOUCHE, 9.0)

@@ -1,7 +1,7 @@
 class_name Concert
 extends Node
 ## Qui joue de quoi sur la scène du Théâtre des Ailes, et quel morceau. Seul, ou chez l'hôte d'un salon, il décide ; chez
-## un invité, il transmet ses demandes et range ce que l'hôte annonce (comme Croupier au casino).
+## un invité, il transmet ses demandes et range ce que l'hôte annonce (comme SalleDeJeux à l'arcade).
 ##
 ## La musique ne voyage pas : l'hôte dit quel morceau commence, et à quelle heure ; chaque jeu le joue alors au même
 ## moment. Seules les notes improvisées sont envoyées, avec leur heure : les autres les entendent un temps plus tard, donc

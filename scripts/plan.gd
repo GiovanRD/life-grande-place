@@ -59,13 +59,13 @@ const MASSIFS: Array[Array] = [
 ## L'arche fleurie qui mène au Lac au papillon, au bout du jardin (derrière l'arrivée : elle n'est pas sur le visuel).
 const PORTAIL := Vector2(0.0, 28.3)
 
-## L'entrée du Casino LIFE, de l'autre côté du jardin : x, z, orientation.
-const CASINO := Vector3(9.55, 23.2, -144.8)
+## L'entrée de l'Arcade LIFE, de l'autre côté du jardin : x, z, orientation.
+const ARCADE := Vector3(9.55, 23.2, -144.8)
 
 ## Celle du Théâtre des Ailes, en face.
 const THEATRE := Vector3(-9.10, 22.4, 146.0)
 
-## L'arche à la lune, entre l'arche fleurie et le casino : elle mène à la Forêt de Vipéria.
+## L'arche à la lune, entre l'arche fleurie et l'arcade : elle mène à la Forêt de Vipéria.
 const VIPERIA := Vector3(5.61, 27.20, -148.8)
 
 ## Le pont de marbre qui mène au Château LIFE, sous le grand arc du palais : hauteur, demi-largeur, et ses deux bouts (z).

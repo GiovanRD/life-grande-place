@@ -21,7 +21,7 @@ func _draw() -> void:
 			_brin_de_lierre(Vector2(1536, 1536))
 		"trois_lunes": _trois_lunes()
 		"croissant":
-			draw_colored_polygon(PeintreCasino.croissant(Vector2(256, 256), 200.0, 92.0, 176.0), Color.WHITE)
+			draw_colored_polygon(PeintreArcade.croissant(Vector2(256, 256), 200.0, 92.0, 176.0), Color.WHITE)
 
 
 # --- Glycine ----------------------------------------------------------------------------------------------------------------

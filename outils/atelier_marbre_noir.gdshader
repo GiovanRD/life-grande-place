@@ -1,7 +1,7 @@
 shader_type canvas_item;
 render_mode blend_disabled;
 #include "res://outils/atelier_outils.gdshaderinc"
-// Marbre noir du casino, 4 dalles sur 4 : veines d'or et de brume violette, joints dorés très fins. RVB = teinte,
+// Marbre noir de l'arcade, 4 dalles sur 4 : veines d'or et de brume violette, joints dorés très fins. RVB = teinte,
 // A = poli (1) ou veine et joint (moins poli).
 float veines(vec2 uv, float per, float graine, float finesse) {
 	vec2 q = uv * per + (fbm(uv * per + graine, vec2(per), 5) - 0.5) * 2.6;

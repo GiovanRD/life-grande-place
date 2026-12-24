@@ -22,13 +22,13 @@ signal invitation_retiree(de: int)
 signal reponse(de: int, oui: bool)
 signal danse_ouverte(d: Dictionary)
 signal danse_fermee(numero: int, quand: float)
-signal demande(de: int, jeu: String, quoi: String, valeurs: Array)     # hôte : quelqu'un joue à une table du casino
-signal table(e: Dictionary)                # l'état d'une table du casino, ou du concert (voir Concert)
-signal compte(jeu: String, pieces: int, motif: String)
+signal demande(de: int, jeu: String, quoi: String, valeurs: Array)     # hôte : quelqu'un joue (à l'arcade, au théâtre, au chaudron, au lac)
+signal table(e: Dictionary)                # où en est un jeu, ou le concert (voir SalleDeJeux, Concert)
+signal volee(de: int, v: PackedFloat32Array)      # le palet du hockey et les maillets (voir SalleDeJeux)
 signal non(pourquoi: String, montant: int)
 
 const JEU := "LIFE Grande Place"
-const VERSION := 6                         # à augmenter quand les messages changent
+const VERSION := 7                         # à augmenter quand les messages changent
 const RELAIS := "34.58.36.40"              # le relais LIFE, le même que pour le premier jeu
 const PORT_RELAIS := 7778
 const PORT := 7787                         # même Wi-Fi
@@ -36,7 +36,7 @@ const PLACES := 8
 const CADENCE := 1.0 / 15.0
 const PATIENCE := 11.0                     # secondes pour se connecter
 const PATIENCE_INVITATION := 25.0
-const LIEUX: Array[String] = ["place", "lac", "casino", "theatre", "chateau", "viperia", "psykoria"]
+const LIEUX: Array[String] = ["place", "lac", "arcade", "theatre", "chateau", "viperia", "psykoria"]
 const LONGUEUR_NOM := 16
 const LONGUEUR_TEXTE := 120
 
@@ -47,9 +47,9 @@ const ACTIONS := {"bonjour": [TYPE_STRING, TYPE_INT, TYPE_DICTIONARY], "fiche": 
 const NOUVELLES := {"bienvenue": [TYPE_DICTIONARY, TYPE_ARRAY], "refus": [TYPE_STRING], "arrivee": [TYPE_INT, TYPE_DICTIONARY], "depart": [TYPE_INT], "fiche": [TYPE_INT, TYPE_DICTIONARY],
 	"parole": [TYPE_INT, TYPE_STRING], "geste": [TYPE_INT, TYPE_STRING, TYPE_FLOAT], "invite": [TYPE_INT], "retire": [TYPE_INT], "reponse": [TYPE_INT, TYPE_BOOL],
 	"danse": [TYPE_DICTIONARY], "fin": [TYPE_INT, TYPE_FLOAT],
-	"table": [TYPE_DICTIONARY], "compte": [TYPE_STRING, TYPE_INT, TYPE_STRING], "non": [TYPE_STRING, TYPE_INT]}
+	"table": [TYPE_DICTIONARY], "non": [TYPE_STRING, TYPE_INT]}
 
-var fiche := {"pseudo": "", "perso": "yuston", "lieu": "place"}       # la nôtre
+var fiche := {"pseudo": "", "perso": "yuston", "lieu": "place", "lot": ""}       # la nôtre
 var joueurs := {}                          # numéro -> fiche (nous compris), quand on est dans un salon
 var danses := {}                           # numéro -> description de la danse
 var mon_etat := Callable()                 # donne notre état (PackedFloat32Array)
@@ -62,7 +62,7 @@ var _attente := 0.0
 var _numero := 0
 var _nouveaux := {}                        # hôte : arrivés qui ne se sont pas encore présentés -> heure
 var _invitations := {}                     # hôte : qui invite -> [qui est invité, heure]
-var _jetons := {}                          # hôte : numéro -> [messages restants, heure]
+var _debits := {}                          # hôte : numéro -> [messages restants, heure]
 var _etats := {}                           # hôte : numéro -> dernier état
 var _decalage := 0.0                       # de notre horloge à celle de l'hôte
 var _mesures: Array[Vector2] = []          # (aller-retour, décalage)
@@ -193,7 +193,7 @@ func quitter() -> void:
 	autres.erase(nous)
 	joueurs.clear()
 	danses.clear()
-	for t: Dictionary in [_nouveaux, _invitations, _jetons, _etats]:
+	for t: Dictionary in [_nouveaux, _invitations, _debits, _etats]:
 		t.clear()
 	_mesures.clear()
 	for id: int in autres:
@@ -323,6 +323,19 @@ func _les_etats(qui: PackedInt32Array, tout: PackedFloat32Array) -> void:
 			etat.emit(qui[i], v)
 
 
+## Ce qui va très vite et peut se perdre : le palet du hockey. (Son nom la met au bout de la liste : les autres messages gardent leur numéro.)
+@rpc("any_peer", "call_remote", "unreliable_ordered", 2)
+func _volee(v: PackedFloat32Array) -> void:
+	var de := multiplayer.get_remote_sender_id()
+	if v.size() <= 16 and (de == 1 or (est_hote() and joueurs.has(de))):
+		volee.emit(de, v)
+
+
+func envoyer_volee(a: int, v: PackedFloat32Array) -> void:
+	if en_salon() and joueurs.has(a):
+		_volee.rpc_id(a, v)
+
+
 # --- Demandes et nouvelles -----------------------------------------------------------------------------------------------------------------
 
 ## Demande quelque chose à l'hôte (directement si c'est nous).
@@ -336,7 +349,7 @@ func _prier(quoi: String, valeurs: Array) -> void:
 @rpc("any_peer", "call_remote", "reliable")
 func _demander(quoi: String, valeurs: Array) -> void:
 	var de := multiplayer.get_remote_sender_id()
-	if not est_hote() or not _conforme(ACTIONS, quoi, valeurs) or not _jeton(de, quoi == "jouer"):
+	if not est_hote() or not _conforme(ACTIONS, quoi, valeurs) or not _permis(de, quoi == "jouer"):
 		return
 	if joueurs.has(de) != (quoi == "bonjour"):
 		callv("_hote_" + quoi, [de] + valeurs)
@@ -370,14 +383,14 @@ static func _conforme(modele: Dictionary, quoi: String, valeurs: Array) -> bool:
 	return true
 
 
-## Pas plus d'une dizaine de demandes d'affilée, puis quatre par seconde. À une table, on pose ses jetons bien plus vite :
+## Pas plus d'une dizaine de demandes d'affilée, puis quatre par seconde. À l'arcade, on joue bien plus vite :
 ## quarante d'affilée, puis douze par seconde.
-func _jeton(id: int, a_table := false) -> bool:
-	var tous: Array = _jetons.get(id, [[12.0, _ici()], [40.0, _ici()]])
+func _permis(id: int, a_table := false) -> bool:
+	var tous: Array = _debits.get(id, [[12.0, _ici()], [40.0, _ici()]])
 	var j: Array = tous[1 if a_table else 0]
 	j[0] = minf(j[0] + (_ici() - j[1]) * (12.0 if a_table else 4.0), 40.0 if a_table else 12.0)
 	j[1] = _ici()
-	_jetons[id] = tous
+	_debits[id] = tous
 	if j[0] < 1.0:
 		return false
 	j[0] -= 1.0
@@ -391,7 +404,8 @@ static func verifier_fiche(f: Dictionary) -> Dictionary:
 	var ou: Variant = f.get("lieu")
 	if not (nom is String and perso is String and ou is String) or not Personnage.FICHES.has(perso) or ou not in LIEUX:
 		return {}
-	return {"pseudo": propre(nom, LONGUEUR_NOM, "Invité"), "perso": perso, "lieu": ou}
+	var lot: Variant = f.get("lot")                                        # la peluche sur son épaule
+	return {"pseudo": propre(nom, LONGUEUR_NOM, "Invité"), "perso": perso, "lieu": ou, "lot": lot if lot is String and Lots.numero(lot) >= 0 else ""}
 
 
 static func propre(t: String, longueur: int, sinon := "") -> String:
@@ -413,7 +427,7 @@ func _pair_arrive(id: int) -> void:
 func _pair_parti(id: int) -> void:
 	if not est_hote():
 		return
-	for t: Dictionary in [_nouveaux, _jetons, _etats, _invitations]:
+	for t: Dictionary in [_nouveaux, _debits, _etats, _invitations]:
 		t.erase(id)
 	if joueurs.has(id):
 		_hote_arreter(id)
@@ -670,7 +684,7 @@ func arreter_danse() -> void:
 	_prier("arreter", [])
 
 
-# --- Les tables du casino (voir Croupier) et la scène du théâtre (voir Concert) ---------------------------------------------------------------------------------------------------------
+# --- Les jeux de l'arcade (voir SalleDeJeux), la scène du théâtre (voir Concert), le chaudron, la pêche ---------------------------------------------------------------------------------------------------------
 
 func jouer(jeu: String, quoi: String, valeurs: Array) -> void:
 	_prier("jouer", [jeu, quoi, valeurs])
@@ -684,21 +698,12 @@ func montrer_table(a: int, e: Dictionary) -> void:
 	_annoncer(a, "table", [e])
 
 
-func donner_compte(a: int, jeu: String, pieces: int, motif: String) -> void:
-	_annoncer(a, "compte", [jeu, pieces, motif])
-
-
 func dire_non(a: int, pourquoi: String, montant: int) -> void:
 	_annoncer(a, "non", [pourquoi, montant])
 
 
 func _sur_table(e: Dictionary) -> void:
 	table.emit(e)
-
-
-func _sur_compte(jeu: String, pieces: int, motif: String) -> void:
-	if absi(pieces) <= 10000000 and motif in ["mise", "rendu", "gain", "cave"]:
-		compte.emit(jeu, pieces, motif)
 
 
 func _sur_non(pourquoi: String, montant: int) -> void:

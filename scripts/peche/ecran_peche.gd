@@ -4,7 +4,7 @@ extends EcranDuJoueur
 ## descend ; en haut, la cible, ses forces, les hameçons et le taux de fuite ; en bas à droite, le grand bouton. Il ne décide de
 ## rien : il montre ce que lui dit AuBord.
 
-const REGLES := "Lancez votre ligne et attendez. Quand un « ! » apparaît, ferrez avant que la jauge se vide : plus il y a de « ! », plus le poisson est gros.\n\nLe poisson monte et descend sur la jauge. Tirez quand il passe dans le vert, et si possible en plein milieu : un coup Parfait lui retire plus de forces et ne l'effraie pas.\n\nÀ chaque coup, il peut se décrocher : c'est le taux de fuite. Il grimpe quand on rate ou quand on laisse filer. Trois hameçons perdus, et il s'en va avec l'appât.\n\nChaque prise fait monter votre niveau : puissance, adresse et maîtrise. Échangez vos poissons au comptoir contre de meilleures cannes. Les quatre pontons du lac n'ont pas les mêmes poissons."
+const REGLES := "Lancez votre ligne et attendez. Quand un « ! » apparaît, ferrez avant que la jauge se vide. Plusieurs « ! » : un gros poisson.\n\nLe poisson monte et descend. Tirez quand il passe dans le vert ; en plein milieu, le coup est Parfait et bien plus fort.\n\nTant que vous tirez dans le vert, il ne s'échappe pas et votre appât est gardé. Un coup raté peut lui faire lâcher un hameçon : au troisième, il s'en va avec l'appât.\n\nChaque prise fait monter votre niveau. Échangez vos poissons au comptoir contre de meilleures cannes. Les quatre pontons n'ont pas les mêmes poissons."
 const VERT := Color("6fdc7a")
 const VERT_CLAIR := Color("d8ffb0")
 
@@ -248,9 +248,9 @@ func montrer_prise(espece: int, taille: float, r: Dictionary) -> void:
 		n.rotation = -0.10
 		_prise.add_child(n)
 		_mot(n, Rect2(0, 0, 112, 32), "Nouveau !", 18, Color.WHITE, true)
-	_mot(_prise, Rect2(20, 268, 460, 32), "+ %d d'expérience" % f["exp"] + ("   ·   niveau %d !" % CarnetDePeche.niveau if r["niveaux"] > 0 else ""), 19, VERT_CLAIR, true)
+	_mot(_prise, Rect2(20, 268, 460, 32), "Appât gardé   ·   + %d d'expérience" % f["exp"] + ("   ·   niveau %d !" % CarnetDePeche.niveau if r["niveaux"] > 0 else ""), 19, VERT_CLAIR, true)
 	_gros(_prise, Rect2(60, 308, 180, 48), "Fermer", func() -> void: au.lutte.finir(), 19)
-	_dorer(_gros(_prise, Rect2(260, 308, 180, 48), "Relancer", func() -> void: au.agir(), 20))
+	_dorer(_gros(_prise, Rect2(260, 308, 180, 48), "Relancer", func() -> void: au.relancer(), 20))
 	_prise.modulate.a = 0.0
 	var tw := _prise.create_tween()
 	tw.tween_interval(0.55)                                    # le temps que la prise sorte de l'eau

@@ -46,6 +46,7 @@ func presenter(fiche: Dictionary) -> void:
 		perso = Personnage.creer(fiche["perso"])
 		perso.rotation.y = angle
 		add_child(perso)
+	perso.porter(Lots.numero(fiche.get("lot", "")))
 	if _nom == null:
 		_nom = Label3D.new()
 		_nom.font = Cadre.police()
